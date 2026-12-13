@@ -5,6 +5,19 @@ const ROUTES = {
   '/distanceMatrix/v2:computeRouteMatrix': 'https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix',
 };
 
+// Daily cap on upstream Google calls (cache misses only). Google won't let Places daily quotas be lowered,
+// so this is the spend guard. Counts in Workers KV (binding "CAP"): the Cache API does nothing on *.workers.dev,
+// so without the KV binding the cap and the edge cache are both inactive. The client still caches for an hour.
+async function underDailyCap(env) {
+  if (!env.CAP) return true;
+  const cap = Number(env.DAILY_CAP) || 300;
+  const key = `calls:${new Date().toISOString().slice(0, 10)}`;
+  const n = Number(await env.CAP.get(key)) || 0;
+  if (n >= cap) return false;
+  await env.CAP.put(key, String(n + 1), { expirationTtl: 172800 });
+  return true;
+}
+
 export default {
   async fetch(req, env, ctx) {
     const origin = req.headers.get('origin') || '';
@@ -31,6 +44,8 @@ export default {
     const cache = caches.default;
     const hit = await cache.match(key);
     if (hit) return new Response(hit.body, { status: hit.status, headers: { ...Object.fromEntries(hit.headers), ...cors, 'x-cache': 'HIT' } });
+
+    if (!(await underDailyCap(env))) return new Response('Daily limit reached. Try again tomorrow.', { status: 402, headers: cors });
 
     const res = await fetch(target, {
       method: 'POST',

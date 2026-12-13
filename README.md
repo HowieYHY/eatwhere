@@ -30,6 +30,8 @@ All Google calls go through a small Cloudflare Worker that holds the key ([worke
 3. Set `ALLOWED_ORIGIN` in `worker/wrangler.toml` to your site's origin, then `npx wrangler deploy`.
 4. Build the front end with `VITE_PROXY_URL=https://<your-worker>.workers.dev npm run build` and set the same URL as the repository variable `VITE_PROXY_URL` (Settings > Secrets and variables > Actions > Variables) so the Pages build picks it up.
 
+Spend guard: Google does not allow lowering Places daily quotas, so the Worker counts upstream calls in a KV namespace bound as `CAP` and refuses past `DAILY_CAP` (default 300) per day. A budget alert (SGD 10/month) is set on the billing account too. On a free-trial billing account nothing is charged until you upgrade.
+
 Cost control: search and matrix results are cached for an hour (browser session and the Worker's edge cache); only the top ~20 pre-filtered candidates go to the transit matrix; re-ranking, presets and sliders never call the API.
 
 ## How it ranks

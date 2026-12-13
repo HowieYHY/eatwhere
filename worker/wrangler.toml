@@ -4,4 +4,12 @@ compatibility_date = "2026-01-01"
 
 [vars]
 # Set to your deployed site, e.g. https://<user>.github.io (no trailing slash). Use "*" only while testing locally.
-ALLOWED_ORIGIN = "http://localhost:5173"
+# Origin only (no path, no trailing slash). The deployed site is on GitHub Pages:
+ALLOWED_ORIGIN = "https://howieyhy.github.io"
+# Max upstream Google calls per day (cached repeats are free).
+DAILY_CAP = "300"
+
+# Daily-cap counter. Create it with: npx wrangler kv namespace create eatwhere-cap, then paste the id here.
+# [[kv_namespaces]]
+# binding = "CAP"
+# id = "<namespace id>"

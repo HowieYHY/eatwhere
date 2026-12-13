@@ -209,6 +209,7 @@ async function go() {
 function friendlyError(e) {
   const m = String(e && e.message || e);
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Could not reach the Google proxy. Check your connection, then try again.';
+  if (/Daily limit/.test(m)) return "Today's search limit is used up. Try again tomorrow.";
   if (/busy|429|5\d\d/.test(m)) return 'Google is busy right now. Wait a moment and try again.';
   if (/403|Forbidden/.test(m)) return 'The proxy refused this site. Check ALLOWED_ORIGIN in the worker settings.';
   return `Something went wrong: ${m.slice(0, 140)}`;
