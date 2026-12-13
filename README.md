@@ -15,6 +15,10 @@ npm run build
 
 With no `VITE_PROXY_URL` the app runs in **demo mode**: 30 clearly labelled "Sample" places and estimated travel times, so every feature can be tried without a Google key.
 
+## Test on your phone
+
+Plug in an Android phone with USB debugging on, then run `powershell scripts/phone.ps1`. It forwards the port over the cable (`adb reverse`), starts the dev server and opens the app in Chrome on the phone. Edits hot-reload. No Wi-Fi is needed and nothing is exposed on the network. The script only opens the URL; it sends no taps.
+
 ## Real data (Google)
 
 All Google calls go through a small Cloudflare Worker that holds the key ([worker/](worker/)). The app only uses the new APIs: Places API (New) Text Search and Routes API `computeRouteMatrix` (TRANSIT).
