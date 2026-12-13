@@ -4,6 +4,7 @@ import { fairnessScore, weightedRating, ratingScore, estimateCost, affordability
 import { isOpenAt, simpleHours } from '../src/lib/hours.js';
 import { lookupStation } from '../src/lib/resolve.js';
 import { CONFIG } from '../src/config.js';
+import { expandCraving } from '../src/data/dishes.js';
 
 test('fairness: 1 at <=15 min, 0 at >=60 min, linear between', () => {
   assert.ok(fairnessScore([10, 15]) > 0.95);
@@ -68,4 +69,13 @@ test('buildResults filters closed + budget, ranks fairer place first under Fair 
   const ranked = rankItems(items, CONFIG.presets['Fair for everyone'], prefs);
   assert.equal(ranked[0].place.id, 'near-both');
   assert.equal(ranked[0].longestWho !== '', true);
+});
+
+test('craving: a named dish searches that dish, not its odd words', () => {
+  const r = expandCraving('bak kut teh');
+  assert.ok(r.terms.includes('bak kut teh'));
+  assert.ok(!r.terms.includes('teh'));
+  assert.ok(expandCraving('laksa').terms.includes('laksa'));
+  assert.deepEqual(expandCraving('chilli padi').terms, ['chilli padi']); // unknown short phrase kept whole
+  assert.ok(expandCraving('soupy').terms.includes('ramen'));
 });

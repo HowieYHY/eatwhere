@@ -1,7 +1,7 @@
 // Local dish dictionary: craving word -> search terms and cuisines.
 // Search terms go into the Places text query; cuisines feed the match score.
 export const DISHES = [
-  { words: ['soupy', 'soup', 'broth', 'warm', 'rainy'], terms: ['bak kut teh', 'laksa', 'ramen', 'fish soup'], cuisines: ['Chinese', 'Japanese', 'Malay'] },
+  { words: ['soupy', 'soup', 'broth', 'warm', 'rainy', 'bkt'], terms: ['bak kut teh', 'laksa', 'ramen', 'fish soup'], cuisines: ['Chinese', 'Japanese', 'Malay'] },
   { words: ['spicy', 'hot', 'fiery'], terms: ['mala', 'sichuan', 'tom yum', 'curry'], cuisines: ['Chinese', 'Thai', 'Indian'] },
   { words: ['mala', 'hotpot', 'steamboat'], terms: ['mala xiang guo', 'steamboat', 'hotpot'], cuisines: ['Chinese'] },
   { words: ['supper', 'late', 'midnight', 'zichar', 'tze char'], terms: ['supper', '24 hours', 'zi char', 'prata'], cuisines: ['Chinese', 'Indian', 'Malay'] },
@@ -38,21 +38,26 @@ export const CUISINE_MATCH = {
 };
 
 export function expandCraving(text) {
-  const t = String(text || '').toLowerCase().trim();
+  const t = String(text || '').toLowerCase().trim().replace(/\s+/g, ' ');
   if (!t) return { terms: [], cuisines: [], raw: [] };
   const terms = new Set();
   const cuisines = new Set();
   let hit = false;
   for (const d of DISHES) {
-    if (d.words.some((w) => t.includes(w))) {
+    // A craving matches a dish entry by its trigger words ("soupy") or by naming one of its dishes ("bak kut teh").
+    if (d.words.some((w) => t.includes(w)) || d.terms.some((x) => t.includes(x))) {
       hit = true;
       d.terms.forEach((x) => terms.add(x));
       d.cuisines.forEach((x) => cuisines.add(x));
     }
   }
-  // Unknown words go straight into the query: "something cheap and spicy" still searches "cheap", "spicy".
   const raw = t.split(/[^a-zà-ÿ]+/).filter((w) => w.length > 3 && !STOP.has(w));
-  if (!hit && raw.length) raw.forEach((w) => terms.add(w));
+  // Unknown craving: search the phrase as typed (short phrases are dish names, not word lists), else its long words.
+  if (!hit) {
+    const words = t.split(' ');
+    if (words.length <= 4) terms.add(t);
+    else raw.forEach((w) => terms.add(w));
+  }
   return { terms: [...terms], cuisines: [...cuisines], raw };
 }
 const STOP = new Set(['something', 'with', 'that', 'want', 'wanna', 'some', 'good', 'nice', 'food', 'place', 'eat', 'near', 'and', 'the', 'for']);
