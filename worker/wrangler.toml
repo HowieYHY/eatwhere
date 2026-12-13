@@ -1,0 +1,7 @@
+name = "eatwhere-proxy"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Set to your deployed site, e.g. https://<user>.github.io (no trailing slash). Use "*" only while testing locally.
+ALLOWED_ORIGIN = "http://localhost:5173"

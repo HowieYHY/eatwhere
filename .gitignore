@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.dev.vars
+.trail/
+graft/
+.claude/settings.json
+.claude/settings.local.json
+HANDOFF.md
