@@ -1,5 +1,7 @@
 # Eatwhere
 
+Live: https://howieyhy.github.io/eatwhere/ (demo mode until the Google proxy is connected; redeploys on every push to `main`).
+
 A personal, mobile-first web app for picking where to eat with friends in Singapore. Type rough areas for each person plus a craving. It ranks food places by how fair the public-transport trip is, Google rating, craving/cuisine match and average cost.
 
 Working name: change `APP_NAME` in [src/config.js](src/config.js), the `<title>` in [index.html](index.html), and rename the repo with `gh repo rename`.
@@ -26,7 +28,7 @@ All Google calls go through a small Cloudflare Worker that holds the key ([worke
 1. In Google Cloud, enable Places API (New) and Routes API. Create a key restricted to those two APIs. Set a budget alert and a quota cap.
 2. `cd worker && npx wrangler secret put GOOGLE_API_KEY`
 3. Set `ALLOWED_ORIGIN` in `worker/wrangler.toml` to your site's origin, then `npx wrangler deploy`.
-4. Build the front end with `VITE_PROXY_URL=https://<your-worker>.workers.dev npm run build` and host `dist/` on GitHub Pages, Vercel or Cloudflare Pages.
+4. Build the front end with `VITE_PROXY_URL=https://<your-worker>.workers.dev npm run build` and set the same URL as the repository variable `VITE_PROXY_URL` (Settings > Secrets and variables > Actions > Variables) so the Pages build picks it up.
 
 Cost control: search and matrix results are cached for an hour (browser session and the Worker's edge cache); only the top ~20 pre-filtered candidates go to the transit matrix; re-ranking, presets and sliders never call the API.
 
