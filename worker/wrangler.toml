@@ -9,7 +9,7 @@ ALLOWED_ORIGIN = "https://howieyhy.github.io"
 # Max upstream Google calls per day (cached repeats are free).
 DAILY_CAP = "300"
 
-# Daily-cap counter. Create it with: npx wrangler kv namespace create eatwhere-cap, then paste the id here.
-# [[kv_namespaces]]
-# binding = "CAP"
-# id = "<namespace id>"
+# Daily-cap counter (namespace "eatwhere-cap"). Not a secret: the id only works with this account's token.
+[[kv_namespaces]]
+binding = "CAP"
+id = "2fac528c691c4a11943587426d66d05e"
