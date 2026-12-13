@@ -17,8 +17,15 @@ export const store = {
   exportJson: () => JSON.stringify(state, null, 2),
   importJson(text) {
     const j = JSON.parse(text);
-    if (typeof j !== 'object' || !j) throw new Error('Not a backup file');
-    store.set({ ...empty(), ...j });
+    if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('Not a backup file');
+    const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+    const arr = (x) => (Array.isArray(x) ? x : []);
+    store.set({
+      groups: arr(j.groups).filter((g) => g && typeof g.name === 'string' && Array.isArray(g.people)),
+      favourites: obj(j.favourites), notAgain: obj(j.notAgain), settings: obj(j.settings),
+      history: arr(j.history).filter((h) => h && typeof h.id === 'string' && Number.isFinite(h.at)),
+      lastPeople: [],
+    });
   },
 };
 

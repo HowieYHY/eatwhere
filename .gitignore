@@ -7,3 +7,4 @@ graft/
 .claude/settings.json
 .claude/settings.local.json
 HANDOFF.md
+dist-e2e/

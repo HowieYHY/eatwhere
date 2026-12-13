@@ -80,7 +80,7 @@ export const google = {
         locationBias: { circle: { center: { latitude: center.lat, longitude: center.lng }, radius: radiusM } },
       };
       const j = await post('/places:searchText', body, SEARCH_MASK, `s:${q}:${center.lat.toFixed(3)},${center.lng.toFixed(3)}:${radiusM}`);
-      (j.places || []).forEach((g) => {
+      (j.places || []).filter((g) => g && g.id && g.location).forEach((g) => {
         const p = normalisePlace(g, q);
         const prev = all.get(p.id);
         if (prev) prev.matchedTerms = [...new Set([...prev.matchedTerms, q])];
@@ -117,7 +117,7 @@ export const google = {
       locationBias: { circle: { center: { latitude: place.lat, longitude: place.lng }, radius: CONFIG.dessertRadiusM } },
     };
     const j = await post('/places:searchText', body, SEARCH_MASK, `d:${place.id}`);
-    return (j.places || []).map((g) => normalisePlace(g)).filter((p) => p.id !== place.id)
+    return (j.places || []).filter((g) => g && g.id && g.location).map((g) => normalisePlace(g)).filter((p) => p.id !== place.id)
       .sort((a, b) => (b.rating || 0) - (a.rating || 0));
   },
   note: '',

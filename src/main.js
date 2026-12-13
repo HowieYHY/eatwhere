@@ -41,6 +41,7 @@ const S = {
 };
 let nextId = Date.now();
 let map = null;
+let runToken = 0;
 
 function nextMealSlot() {
   const d = new Date();
@@ -76,8 +77,10 @@ function renderPeople() {
   renderGroups();
 }
 
+const MAX_PEOPLE = 12;
 function addPeople(text) {
   for (const area of splitAreas(text)) {
+    if (S.people.length >= MAX_PEOPLE) { toast(`That's plenty: ${MAX_PEOPLE} people is the most.`); break; }
     const p = { id: ++nextId, name: `Person ${S.people.length + 1}`, area, station: lookupStation(area), pending: false };
     S.people.push(p);
     if (!p.station) {
@@ -164,7 +167,7 @@ $('#sizeDown').onclick = () => { S.size = Math.max(1, groupSize() - 1); $('#size
 $('#craving').value = S.craving;
 $('#craving').addEventListener('input', (e) => { S.craving = e.target.value; persist(); });
 $('#budget').value = S.budget;
-$('#budget').addEventListener('input', (e) => { S.budget = e.target.value.replace(/[^\d.]/g, ''); persist(); });
+$('#budget').addEventListener('input', (e) => { S.budget = e.target.value.replace(/[^\d.]/g, ''); if (e.target.value !== S.budget) e.target.value = S.budget; persist(); });
 $('#rainy').checked = S.rainy;
 $('#rainy').addEventListener('change', (e) => { S.rainy = e.target.checked; persist(); });
 
@@ -188,6 +191,7 @@ function prefsNow() {
 const ctxNow = () => { const s = store.get(); return { notAgain: s.notAgain, history: s.history, favourites: s.favourites }; };
 
 async function go() {
+  if (S.status) return; // a search is already running
   const ready = S.people.filter((p) => p.station);
   if (!ready.length) { toast('Add at least one person with a station first.'); $('#areas').focus(); return; }
   if (ready.length < S.people.length) toast('Some people have no station yet and were left out.');
@@ -196,11 +200,14 @@ async function go() {
   window.scrollTo({ top: 0 });
   renderResults();
   const prefs = prefsNow();
+  const token = ++runToken;
   try {
     const run = await runSearch({ people: ready, prefs, ctx: ctxNow(), onStatus: (m) => { S.status = m; renderBody(); } });
+    if (token !== runToken) return;
     S.run = { ...run, prefs, people: ready };
     S.status = null;
   } catch (e) {
+    if (token !== runToken) return;
     S.status = null;
     S.error = friendlyError(e);
   }
@@ -313,7 +320,12 @@ function renderBody() {
 }
 
 async function drawMap(ranked) {
-  const L = (await import('leaflet')).default;
+  let L;
+  try { L = (await import('leaflet')).default; } catch {
+    const box = $('#map');
+    if (box) box.outerHTML = '<p class="notice err" role="alert">The map could not load. Check your connection; the list still works.</p>';
+    return;
+  }
   const el = $('#map');
   if (!el) return;
   map = L.map(el, { zoomControl: true, attributionControl: true });
@@ -357,7 +369,7 @@ $('#results').addEventListener('click', (e) => {
   const p = it.place;
   if (a === 'fav') { toggleFavourite(p); t.setAttribute('aria-pressed', !!store.get().favourites[p.id]); t.innerHTML = `${icon('heart', !!store.get().favourites[p.id])} ${store.get().favourites[p.id] ? 'Saved' : 'Favourite'}`; }
   if (a === 'ate') { logAte(p); toast(`Logged. Hidden for ${CONFIG.recentWeeks} weeks.`); renderResults(); }
-  if (a === 'never') { toggleNotAgain(p); toast('Hidden for good. Undo in Settings.'); renderResults(); }
+  if (a === 'never') { toggleNotAgain(p); toast('Hidden for good. To undo, remove it in Settings and search again.'); renderResults(); }
   if (a === 'dessert') openDessert(p);
 });
 

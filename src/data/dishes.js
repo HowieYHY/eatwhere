@@ -45,9 +45,11 @@ export function expandCraving(text) {
   let hit = false;
   for (const d of DISHES) {
     // A craving matches a dish entry by its trigger words ("soupy") or by naming one of its dishes ("bak kut teh").
-    if (d.words.some((w) => t.includes(w)) || d.terms.some((x) => t.includes(x))) {
+    const named = d.terms.filter((x) => t.includes(x));
+    if (named.length || d.words.some((w) => t.includes(w))) {
       hit = true;
-      d.terms.forEach((x) => terms.add(x));
+      // Naming a dish searches that dish only; a mood word ("soupy") searches the whole entry.
+      (named.length ? named : d.terms).forEach((x) => terms.add(x));
       d.cuisines.forEach((x) => cuisines.add(x));
     }
   }

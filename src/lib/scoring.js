@@ -2,7 +2,7 @@ import { CONFIG } from '../config.js';
 import { CUISINE_MATCH, expandCraving } from '../data/dishes.js';
 import { LAST_TRAIN_MIN, STATIONS } from '../data/stations.js';
 import { haversineKm } from './geo.js';
-import { isOpenAt } from './hours.js';
+import { isOpenAt, sgParts } from './hours.js';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 
@@ -113,7 +113,8 @@ export function hardFilter(p, prefs, ctx) {
 
 // Heads-up when the meal ends close to the last train for someone's trip home.
 export function lastTrainWarning(times, people, prefs) {
-  const end = prefs.meetAt.getHours() * 60 + prefs.meetAt.getMinutes() + CONFIG.mealDwellMin;
+  const sg = sgParts(prefs.meetAt);
+  const end = sg.hour * 60 + sg.minute + CONFIG.mealDwellMin;
   const out = [];
   people.forEach((person, i) => {
     const t = times[i];
@@ -135,8 +136,11 @@ export function buildResults({ places, travel, people, prefs, ctx }) {
     if (reason) { dropped[reason] = (dropped[reason] || 0) + 1; continue; }
     const times = travel.get(p.id);
     if (!times) continue; // not sent to the matrix (pre-filtered out)
-    const F = fairnessScore(times);
-    if (F == null) { dropped.noroute = (dropped.noroute || 0) + 1; continue; }
+    const F0 = fairnessScore(times);
+    if (F0 == null) { dropped.noroute = (dropped.noroute || 0) + 1; continue; }
+    // Someone with no transit route is not "fair": halve the score instead of quietly ignoring them.
+    const missing = people.filter((_, i) => times[i] == null).map((x) => x.name);
+    const F = missing.length ? F0 * 0.5 : F0;
     const cost = estimateCost(p);
     const isFav = !!(ctx.favourites && ctx.favourites[p.id]);
     const ok = times.filter((t) => t != null);
@@ -150,6 +154,7 @@ export function buildResults({ places, travel, people, prefs, ctx }) {
       isFav,
       flags: {
         lastTrain: lastTrainWarning(times, people, prefs),
+        noRoute: missing,
         groupWarn: prefs.groupSize >= 6 && p.reservable === false,
         goodForGroups: p.goodForGroups === true,
         reservable: p.reservable === true,

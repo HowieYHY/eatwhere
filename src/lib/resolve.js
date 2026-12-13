@@ -10,7 +10,8 @@ export function lookupStation(text) {
   if (!k) return null;
   const st = findStation(k);
   if (st) return st;
-  if (AREAS[k]) return STATION_BY_NAME.get(AREAS[k].toLowerCase()) || null;
+  // hasOwn: plain objects also have keys like "constructor" that must not count as areas.
+  if (Object.hasOwn(AREAS, k)) return STATION_BY_NAME.get(AREAS[k].toLowerCase()) || null;
   const keys = Object.keys(AREAS).filter((a) => a.startsWith(k) && k.length >= 3);
   if (keys.length) return STATION_BY_NAME.get(AREAS[keys[0]].toLowerCase()) || null;
   const loose = [...STATION_BY_NAME.values()].find((s) => s.name.toLowerCase().startsWith(k) && k.length >= 3);

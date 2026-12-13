@@ -1,7 +1,15 @@
 // Google regularOpeningHours.periods: day 0 = Sunday. open/close = {day, hour, minute}.
+const SGT_MS = 8 * 3600000;
+// Opening hours and last trains are Singapore time whatever time zone the device is in.
+export function sgParts(date) {
+  const d = new Date(date.getTime() + SGT_MS);
+  return { day: d.getUTCDay(), hour: d.getUTCHours(), minute: d.getUTCMinutes() };
+}
+
 export function isOpenAt(periods, date) {
   if (!periods || !periods.length) return null; // unknown
-  const t = date.getDay() * 1440 + date.getHours() * 60 + date.getMinutes();
+  const sg = sgParts(date);
+  const t = sg.day * 1440 + sg.hour * 60 + sg.minute;
   const WEEK = 7 * 1440;
   for (const p of periods) {
     if (!p.open) continue;

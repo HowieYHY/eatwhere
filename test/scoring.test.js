@@ -37,9 +37,10 @@ test('match: both=1, one=0.5, none=0, favourite bonus capped', () => {
 });
 test('opening hours incl. past midnight', () => {
   const p = simpleHours(18, 27); // 18:00 to 03:00
-  const sat2330 = new Date(2026, 11, 12, 23, 30); // Sat
-  const sun0130 = new Date(2026, 11, 13, 1, 30);
-  const sun0400 = new Date(2026, 11, 13, 4, 0);
+  // Singapore times (UTC+8), written as UTC instants so the test does not depend on the machine's time zone.
+  const sat2330 = new Date(Date.UTC(2026, 11, 12, 15, 30)); // Sat 23:30 SGT
+  const sun0130 = new Date(Date.UTC(2026, 11, 12, 17, 30)); // Sun 01:30 SGT
+  const sun0400 = new Date(Date.UTC(2026, 11, 12, 20, 0));  // Sun 04:00 SGT
   assert.equal(isOpenAt(p, sat2330), true);
   assert.equal(isOpenAt(p, sun0130), true);
   assert.equal(isOpenAt(p, sun0400), false);
@@ -57,7 +58,7 @@ test('presets sum to 1; normaliseWeights', () => {
   assert.equal(n.F, 0.25);
 });
 test('buildResults filters closed + budget, ranks fairer place first under Fair preset', () => {
-  const meetAt = new Date(2026, 11, 14, 19, 0);
+  const meetAt = new Date(Date.UTC(2026, 11, 14, 11, 0)); // Mon 19:00 SGT
   const people = [{ name: 'A', station: lookupStation('bedok') }, { name: 'B', station: lookupStation('nus') }];
   const mk = (id, over) => ({ id, name: id, lat: 1.3, lng: 103.8, rating: 4.4, reviews: 800, hours: simpleHours(10, 23), types: [], ...over });
   const places = [mk('near-both'), mk('far-for-one'), mk('closed', { hours: simpleHours(10, 12) }), mk('pricey', { priceRange: { min: 90, max: 110 } })];
