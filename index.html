@@ -16,19 +16,33 @@
       <header class="top">
         <h1 class="wordmark">Eatwhere</h1>
         <span class="demo-pill" id="demoPill" hidden title="No Google proxy configured. Places and travel times are bundled samples.">Demo data</span>
+        <button class="icon-btn" id="openHow" aria-label="How results are ranked and where the data comes from"></button>
         <button class="icon-btn" id="openSaved" aria-label="Favourites, history and settings"></button>
       </header>
 
       <div class="block">
-        <h2>Who's coming</h2>
-        <form id="peopleForm" class="row-input" autocomplete="off">
-          <label class="sr" for="areas">Areas, comma separated</label>
-          <input id="areas" name="areas" placeholder="bedok, tampines, NUS, AMK" enterkeyhint="done" />
+        <h2>What are you craving?</h2>
+        <label class="field"><span class="sr">Craving</span><input id="craving" placeholder="ramen, mala, cheap supper, or sushi at Tampines Mall" enterkeyhint="search" autocomplete="off" /></label>
+        <p class="hint">That's all you need. Everything below is optional.</p>
+      </div>
+
+      <div class="block">
+        <h2>Where</h2>
+        <form id="mallForm" class="row-input" autocomplete="off">
+          <label class="sr" for="mallIn">Eat inside a mall</label>
+          <input id="mallIn" list="mallList" placeholder="A mall, e.g. Jurong Point" enterkeyhint="done" />
           <button class="btn ghost" type="submit">Add</button>
         </form>
-        <p class="hint">One area per person. Never exact addresses.</p>
+        <ul class="chips malls" id="malls" aria-live="polite"></ul>
+        <form id="peopleForm" class="row-input" autocomplete="off">
+          <label class="sr" for="areas">Where people are coming from, comma separated</label>
+          <input id="areas" name="areas" placeholder="Coming from, e.g. bedok, NUS" enterkeyhint="done" />
+          <button class="btn ghost" type="submit">Add</button>
+        </form>
+        <p class="hint">Add where people start and travel times stay fair for everyone. Never exact addresses.</p>
         <ul class="chips people" id="people" aria-live="polite"></ul>
         <div class="groups" id="groups"></div>
+        <button type="button" class="chip nearme" id="nearMe">Use my location</button>
       </div>
 
       <div class="block">
@@ -45,9 +59,8 @@
         </div>
       </div>
 
-      <div class="block">
-        <h2>What to eat</h2>
-        <label class="field"><span>Craving</span><input id="craving" placeholder="soupy, mala, supper, cheap and spicy" /></label>
+      <details class="block tune" id="tune">
+        <summary><h2>Fine-tune</h2><span class="tune-sum" id="tuneSum"></span></summary>
         <div class="field"><span id="cuisineLabel">Cuisine</span>
           <div class="chips pick" id="cuisines" role="group" aria-labelledby="cuisineLabel"></div>
         </div>
@@ -58,7 +71,7 @@
           </div>
         </div>
         <label class="switch"><input type="checkbox" id="rainy" /><span class="track" aria-hidden="true"></span><span>Rainy day: prefer malls or sheltered MRT access</span></label>
-      </div>
+      </details>
 
       <div class="cta-bar">
         <button class="btn primary big" id="go" type="button">Find where to eat</button>
@@ -71,5 +84,6 @@
   <dialog id="sheet" class="sheet"><div id="sheetBody"></div></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <datalist id="stationList"></datalist>
+  <datalist id="mallList"></datalist>
 </body>
 </html>

@@ -23,6 +23,8 @@ async function t(name, mode, fn) {
   if (only && !only.test(name)) return;
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
+  // Fine-tune is collapsed by default; most tests drive its fields, so open it unless a test says otherwise.
+  await page.evaluateOnNewDocument(() => document.addEventListener('DOMContentLoaded', () => { const d = document.querySelector('#tune'); if (d && !window.__keepTuneClosed) d.open = true; }));
   const errs = [];
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|tile\.openstreetmap|favicon/.test(m.text())) errs.push('console: ' + m.text()); });
@@ -31,7 +33,7 @@ async function t(name, mode, fn) {
   const mock = { places: null, matrix: null, onSearch: null, onMatrix: null };
   page.on('request', async (req) => {
     const u = req.url();
-    if (u.includes('onemap.gov.sg')) return req.respond({ status: 200, contentType: 'application/json', body: '{"results":[]}', headers: { 'access-control-allow-origin': '*' } });
+    if (u.includes('nominatim.openstreetmap.org')) return req.respond({ status: 200, contentType: 'application/json', body: '[]', headers: { 'access-control-allow-origin': '*' } });
     if (u.includes('tile.openstreetmap.org')) return req.respond({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64') });
     if (u.startsWith(FAKE)) {
       const path = new URL(u).pathname;
@@ -39,6 +41,7 @@ async function t(name, mode, fn) {
       if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers: cors });
       const body = req.postData() ? JSON.parse(req.postData()) : null;
       net.push({ path, body, headers: req.headers() });
+      if (path === '/photo') return req.respond({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ photoUri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==' }) });
       const h = path.includes('searchText') ? mock.onSearch : mock.onMatrix;
       const out = h ? await h(body, net.length) : null;
       if (out && out.abort) return req.abort('failed');
@@ -203,7 +206,7 @@ async function main() {
   await t('search with no people: stays on setup and says why', 'demo', async ({ page }) => {
     await page.click('#go'); await sleep(150);
     eq(await page.$eval('.app', (e) => e.dataset.view), 'setup', 'view');
-    ok(/at least one/i.test(await toastText(page)), 'toast');
+    ok(/mall|location/i.test(await toastText(page)), 'toast: ' + await toastText(page));
   });
   await t('presets re-rank instantly with zero network calls; custom sliders keep focus while dragging', 'demo', async ({ page, net }) => {
     await addPeople(page, 'bedok, tampines, NUS, AMK'); await setWhen(page); await go(page);
@@ -277,9 +280,9 @@ async function main() {
   });
   await t('"We ate here" hides the card now and after a new search; weeks=0 brings it back', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, NUS'); await setWhen(page); await go(page);
-    const first = (await names(page))[0]; const n = (await names(page)).length;
+    const first = (await names(page))[0];
     await tap(page, '.card [data-a="ate"]'); await sleep(200);
-    eq((await names(page)).length, n - 1, 'card hidden'); ok(!(await names(page)).includes(first), 'gone');
+    ok(!(await names(page)).includes(first), 'gone');
     await page.click('.back'); await go(page); ok(!(await names(page)).includes(first), 'still hidden after re-search');
     await openSettings(page); await sleep(200);
     await page.$eval('#weeks', (e) => { e.value = '0'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await sleep(200);
@@ -363,6 +366,52 @@ async function main() {
     await openSettings(page); await sleep(250);
     ok(await page.evaluate(() => document.querySelector('#sheet').matches(':modal')), 'modal dialog');
   });
+  await t('mall only: craving + a mall is enough, results are inside that mall, no travel lines', 'demo', async ({ page }) => {
+    await page.type('#mallIn', 'Tampines Mall'); await page.keyboard.press('Enter'); await sleep(150);
+    eq(await count(page, '#malls li'), 1, 'mall chip');
+    await page.type('#craving', 'ramen'); await setWhen(page); await go(page);
+    ok((await count(page, '.card')) > 0, 'cards');
+    ok(/Inside Tampines Mall/.test(await $text(page, '#resBody')), 'scope line');
+    eq(await count(page, '.card .longest'), 0, 'no travel lines without people');
+    ok(/No start points/.test(await $text(page, '#resBody')), 'says why fairness is absent');
+    ok((await page.$$eval('.card .meta', (m) => m.every((x) => x.textContent.includes('Tampines Mall')))), 'every card tagged with the mall');
+  });
+  await t('one box: "sushi at Jurong Point" sets the mall and keeps "sushi" as the craving', 'demo', async ({ page }) => {
+    await page.type('#craving', 'sushi at Jurong Point'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.app').dataset.view === 'results', { timeout: 8000 }); await sleep(400);
+    ok(/Inside Jurong Point/.test(await $text(page, '#resBody')), 'scope');
+    await page.click('.back'); eq(await page.$eval('#craving', (e) => e.value), 'sushi', 'craving stripped of the mall');
+    eq(await count(page, '#malls li'), 1, 'mall chip');
+  });
+  await t('mall filter chips: counts, narrow to one mall, All restores', 'demo', async ({ page }) => {
+    await addPeople(page, 'orchard'); await setWhen(page); await go(page);
+    const chips = await page.$$eval('.mallf [data-mallf]', (c) => c.map((x) => x.dataset.mallf));
+    ok(chips.length >= 2 && chips[0] === '' && chips[1] === '*', 'All and In a mall chips: ' + chips.join('|'));
+    const total = await count(page, '.card');
+    await tap(page, '.mallf [data-mallf="*"]'); await sleep(200);
+    const inMall = await count(page, '.card'); ok(inMall > 0 && inMall <= total, 'narrowed: ' + inMall + ' of ' + total + ' ' + await page.$eval('#resBody', (e) => e.textContent.slice(0, 200)));
+    await tap(page, '.mallf [data-mallf=""]'); await sleep(200);
+    eq(await count(page, '.card'), total, 'All restores');
+  });
+  await t('infinite list: 10 at a time, Show more adds the next, ends with a closing line', 'demo', async ({ page }) => {
+    await addPeople(page, 'bedok, NUS'); await setWhen(page); await go(page);
+    eq(await count(page, '.card'), 10, 'first page');
+    for (let i = 0; i < 6 && (await count(page, '[data-a="more"]')) > 0; i++) { await tap(page, '[data-a="more"]'); await sleep(300); }
+    ok((await count(page, '.card')) > 10, 'more cards loaded: ' + await count(page, '.card') + ' ' + await page.$eval('#moreFoot', (e) => e.textContent));
+    ok(/everything I could find/.test(await $text(page, '#moreFoot')), 'ends cleanly');
+    const sc = await page.$$eval('.card', (c) => c.map((x) => x.querySelector('.rank').textContent));
+    eq(sc.join(), sc.map((_, i) => i + 1).join(), 'ranks are 1..n in order');
+  });
+  await t('fine-tune is collapsed by default and summarises what is set', 'demo', async ({ page }) => {
+    await page.evaluate(() => { const d = document.querySelector('#tune'); d.open = false; });
+    await page.evaluate(() => { document.querySelector('#budget').value = '15'; document.querySelector('#budget').dispatchEvent(new Event('input', { bubbles: true })); });
+    ok(/under \$15/.test(await $text(page, '#tuneSum')), 'summary: ' + await $text(page, '#tuneSum'));
+  });
+  await t('how it works sheet opens, names the data sources and the weights', 'demo', async ({ page }) => {
+    await page.click('#openHow'); await sleep(200);
+    const txt = await $text(page, '#sheetBody');
+    ok(/Google Maps/.test(txt) && /OpenStreetMap/.test(txt) && /Fairness/.test(txt) && /Fair for everyone/.test(txt), 'content');
+  });
   await t('keyboard: typing in the areas field and pressing Enter adds, Tab reaches Find', 'demo', async ({ page }) => {
     await page.focus('#areas'); await page.keyboard.type('bedok'); await page.keyboard.press('Enter'); await sleep(150);
     eq(await count(page, '#people li'), 1, 'added by Enter');
@@ -383,6 +432,30 @@ async function main() {
     eq(m.body.travelMode, 'TRANSIT', 'mode'); ok(m.body.destinations.length <= 20 && m.body.origins.length * m.body.destinations.length <= 100, 'matrix size');
     ok(m.body.departureTime.startsWith('2099-01-05T11:00'), 'departure is the meetup instant: ' + m.body.departureTime);
     ok(!net.some((x) => x.external), 'no unexpected third-party calls: ' + JSON.stringify(net.filter((x) => x.external)));
+  });
+  await t('google: card shows a lazy photo, review snippets, links and the mall tag; one box + mall searches inside the mall', 'proxy', async ({ page, net, mock }) => {
+    const mallAddr = (id) => `4 Tampines Central 5, #02-${id}, Singapore 529509`;
+    mock.places = Array.from({ length: 12 }, (_, i) => place('m' + i, 'Mall Place ' + i, {
+      location: { latitude: 1.35252 + i * 0.00002, longitude: 103.94472 }, formattedAddress: mallAddr(10 + i), websiteUri: 'https://menu.example/' + i,
+      photos: [{ name: 'places/m' + i + '/photos/p' + i, authorAttributions: [{ displayName: 'Sam' }] }], editorialSummary: { text: 'Hand-pulled noodles.' },
+      reviews: [{ rating: 5, text: { text: 'Lovely broth, quick service.' }, authorAttribution: { displayName: 'Jo' }, relativePublishTimeDescription: 'a week ago' }],
+    }));
+    mock.matrix = matrixOk(25);
+    await page.type('#craving', 'noodles at Tampines Mall'); await setWhen(page, '2099-01-05T19:00'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.card'), { timeout: 15000 }); await sleep(900);
+    const s = net.find((x) => x.path && x.path.includes('searchText'));
+    ok(/Tampines Mall/.test(s.body.textQuery) && s.body.locationBias.circle.radius === 350, 'mall-scoped query: ' + s.body.textQuery);
+    ok(/places\.photos/.test(s.headers['x-goog-fieldmask']) && /places\.reviews/.test(s.headers['x-goog-fieldmask']), 'asks for photos and reviews');
+    eq(await count(page, '.card'), 10, 'first page of 10');
+    ok(net.some((x) => x.path === '/photo'), 'photo fetched for visible cards');
+    ok(net.filter((x) => x.path === '/photo').length <= 10, 'only on-screen cards fetch photos');
+    ok((await count(page, '.card .thumb img')) > 0, 'thumbnail rendered');
+    const meta = await $text(page, '.card .meta'); ok(/Tampines Mall #02-\d+/.test(meta), 'mall + unit in meta: ' + meta);
+    await page.$eval('.card .info summary', (e) => e.click()); await sleep(100);
+    const info = await $text(page, '.card .info');
+    ok(/Lovely broth/.test(info) && /Hand-pulled/.test(info) && /Photo: Sam/.test(info), 'review, summary, credit: ' + info);
+    ok((await page.$$eval('.card .info a', (a) => a.map((x) => x.href))).some((h) => h.startsWith('https://menu.example/')), 'website link');
+    if (process.env.SHOTS) { await page.screenshot({ path: process.env.SHOTS + '/results-mobile.png' }); await page.click('.back'); await sleep(200); await page.screenshot({ path: process.env.SHOTS + '/setup-mobile.png', fullPage: true }); }
   });
   await t('google: meetup in the past sends a current departure time', 'proxy', async ({ page, net, mock }) => {
     mock.places = manyPlaces(14); mock.matrix = matrixOk(20);

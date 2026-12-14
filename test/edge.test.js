@@ -35,9 +35,9 @@ test('splitAreas: commas, semicolons, newlines, blanks', () => {
   assert.deepEqual(splitAreas(' , ; '), []);
 });
 test('resolveArea: geocode snaps to nearest station; failures and junk degrade to unknown', async () => {
-  const ok = await resolveArea('some new estate', async () => ({ json: async () => ({ results: [{ LATITUDE: '1.3240', LONGITUDE: '103.9300' }] }) }));
+  const ok = await resolveArea('some new estate', async () => ({ json: async () => [{ lat: '1.3240', lon: '103.9300' }] }));
   assert.equal(ok.station.name, 'Bedok'); assert.equal(ok.how, 'geocoded');
-  assert.equal((await resolveArea('zzz area', async () => ({ json: async () => ({ results: [] }) }))).how, 'unknown');
+  assert.equal((await resolveArea('zzz area', async () => ({ json: async () => [] }))).how, 'unknown');
   assert.equal((await resolveArea('zzz area', async () => { throw new Error('offline'); })).how, 'unknown');
   assert.equal((await resolveArea('zzz area', async () => ({ json: async () => { throw new Error('bad json'); } }))).how, 'unknown');
   assert.equal((await resolveArea('bedok', async () => { throw new Error('must not be called'); })).how, 'lookup');

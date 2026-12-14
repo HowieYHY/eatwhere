@@ -134,20 +134,21 @@ export function buildResults({ places, travel, people, prefs, ctx }) {
   for (const p of places) {
     const reason = hardFilter(p, prefs, ctx);
     if (reason) { dropped[reason] = (dropped[reason] || 0) + 1; continue; }
-    const times = travel.get(p.id);
+    const times = people.length ? travel.get(p.id) : [];
     if (!times) continue; // not sent to the matrix (pre-filtered out)
-    const F0 = fairnessScore(times);
-    if (F0 == null) { dropped.noroute = (dropped.noroute || 0) + 1; continue; }
+    // With nobody's start point given there is no fairness to measure: F is null and the other scores carry the rank.
+    const F0 = people.length ? fairnessScore(times) : null;
+    if (people.length && F0 == null) { dropped.noroute = (dropped.noroute || 0) + 1; continue; }
     // Someone with no transit route is not "fair": halve the score instead of quietly ignoring them.
     const missing = people.filter((_, i) => times[i] == null).map((x) => x.name);
-    const F = missing.length ? F0 * 0.5 : F0;
+    const F = F0 == null ? null : missing.length ? F0 * 0.5 : F0;
     const cost = estimateCost(p);
     const isFav = !!(ctx.favourites && ctx.favourites[p.id]);
     const ok = times.filter((t) => t != null);
-    const maxT = Math.max(...ok);
-    const who = people[times.indexOf(maxT)];
+    const maxT = ok.length ? Math.max(...ok) : 0;
+    const who = ok.length ? people[times.indexOf(maxT)] : null;
     out.push({
-      place: p, times, maxT, minT: Math.min(...ok), longestWho: who ? who.name : '',
+      place: p, times, maxT, minT: ok.length ? Math.min(...ok) : 0, longestWho: who ? who.name : '',
       cost,
       sub: { F, R: ratingScore(p), M: matchScore(p, prefs, isFav), A: affordabilityScore(cost, prefs.budget) },
       sheltered: prefs.rainy ? isSheltered(p) : false,
@@ -168,7 +169,8 @@ export function buildResults({ places, travel, people, prefs, ctx }) {
 
 export function total(item, w, prefs) {
   const { F, R, M, A } = item.sub;
-  let s = w.F * F + w.R * R + w.M * M + w.A * A;
+  // No fairness score (no start points): drop its weight and rescale the other three to add up to 1 again.
+  let s = F == null ? (w.R * R + w.M * M + w.A * A) / (1 - w.F || 1) : w.F * F + w.R * R + w.M * M + w.A * A;
   if (prefs.rainy && item.sheltered) s += CONFIG.rainyBonus;
   return s;
 }
@@ -176,7 +178,7 @@ export function total(item, w, prefs) {
 export function rankItems(items, w, prefs) {
   return items
     .map((it) => ({ ...it, score: total(it, w, prefs) }))
-    .sort((a, b) => b.score - a.score || a.maxT - b.maxT);
+    .sort((a, b) => b.score - a.score || a.maxT - b.maxT || (b.place.rating || 0) - (a.place.rating || 0));
 }
 
 export function normaliseWeights(w) {

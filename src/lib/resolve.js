@@ -18,17 +18,18 @@ export function lookupStation(text) {
   return loose || null;
 }
 
-// Unknown names: geocode the area centre with OneMap (free, no key) and snap to the nearest station.
+// Unknown names: geocode the area centre with OpenStreetMap's Nominatim (free, no key, allows browser calls) and snap to the nearest station.
+// OneMap's search used to be used here but now answers "Unauthorized" without a login token.
 export async function resolveArea(text, fetchImpl = fetch) {
   const hit = lookupStation(text);
   if (hit) return { station: hit, how: 'lookup' };
   try {
-    const url = `https://www.onemap.gov.sg/api/common/elastic/search?searchVal=${encodeURIComponent(text)}&returnGeom=Y&getAddrDetails=N&pageNum=1`;
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(text + ' Singapore')}&format=json&limit=1&countrycodes=sg`;
     const r = await fetchImpl(url);
     const j = await r.json();
-    const g = j.results && j.results[0];
-    if (g) {
-      const { station } = nearestStation({ lat: +g.LATITUDE, lng: +g.LONGITUDE });
+    const g = Array.isArray(j) && j[0];
+    if (g && Number.isFinite(+g.lat) && Number.isFinite(+g.lon)) {
+      const { station } = nearestStation({ lat: +g.lat, lng: +g.lon });
       return { station, how: 'geocoded' };
     }
   } catch { /* offline or blocked: fall through */ }

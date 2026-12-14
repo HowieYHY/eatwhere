@@ -2,7 +2,7 @@
 import { CONFIG, PROXY_URL } from '../config.js';
 import { CUISINE_MATCH } from '../data/dishes.js';
 
-const SEARCH_MASK = 'places.id,places.displayName,places.location,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel,places.priceRange,places.primaryType,places.types,places.regularOpeningHours,places.goodForGroups,places.reservable,places.servesVegetarianFood,places.googleMapsUri';
+const SEARCH_MASK = 'places.id,places.displayName,places.location,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel,places.priceRange,places.primaryType,places.types,places.regularOpeningHours,places.goodForGroups,places.reservable,places.servesVegetarianFood,places.googleMapsUri,places.photos,places.reviews,places.websiteUri,places.editorialSummary,nextPageToken';
 const MATRIX_MASK = 'originIndex,destinationIndex,duration,status,condition';
 
 const cacheKey = (k) => `eatwhere.cache.${k}`;
@@ -58,6 +58,14 @@ export function normalisePlace(g, term) {
     primaryType: g.primaryType || '', types: g.types || [], hours: g.regularOpeningHours ? g.regularOpeningHours.periods : null,
     goodForGroups: g.goodForGroups, reservable: g.reservable, vegetarian: g.servesVegetarianFood,
     mapsUri: g.googleMapsUri, matchedTerms: term ? [term] : [],
+    photo: g.photos && g.photos[0] ? g.photos[0].name : null,
+    photoBy: g.photos && g.photos[0] && g.photos[0].authorAttributions && g.photos[0].authorAttributions[0] ? g.photos[0].authorAttributions[0].displayName : '', website: g.websiteUri || null,
+    summary: g.editorialSummary ? g.editorialSummary.text : '',
+    // Google returns at most 5 reviews per place; keep three short ones.
+    reviewSnippets: (g.reviews || []).slice(0, 3).map((r) => ({
+      who: r.authorAttribution ? r.authorAttribution.displayName : '', stars: r.rating, when: r.relativePublishTimeDescription || '',
+      text: String((r.text && r.text.text) || (r.originalText && r.originalText.text) || '').slice(0, 220),
+    })).filter((r) => r.text),
   };
 }
 
@@ -72,22 +80,34 @@ export function buildQueries({ terms, cuisines, hawker }) {
 
 export const google = {
   name: 'google',
-  async searchPlaces({ center, radiusM, queries }) {
+  // `where` is "Singapore" for an area search or a mall's name to look inside that mall; `pages` follows Google's next-page token.
+  async searchPlaces({ center, radiusM, queries, where = 'Singapore', pages = 1 }) {
     const all = new Map();
     await Promise.all(queries.map(async (q) => {
-      const body = {
-        textQuery: `${q} in Singapore`, includedType: undefined, languageCode: 'en', regionCode: 'SG', pageSize: 20,
-        locationBias: { circle: { center: { latitude: center.lat, longitude: center.lng }, radius: radiusM } },
-      };
-      const j = await post('/places:searchText', body, SEARCH_MASK, `s:${q}:${center.lat.toFixed(3)},${center.lng.toFixed(3)}:${radiusM}`);
-      (j.places || []).filter((g) => g && g.id && g.location).forEach((g) => {
-        const p = normalisePlace(g, q);
-        const prev = all.get(p.id);
-        if (prev) prev.matchedTerms = [...new Set([...prev.matchedTerms, q])];
-        else all.set(p.id, p);
-      });
+      let token = null;
+      for (let pg = 0; pg < pages; pg++) {
+        const body = {
+          textQuery: where === 'Singapore' ? `${q} in Singapore` : `${q} at ${where}, Singapore`, languageCode: 'en', regionCode: 'SG', pageSize: 20,
+          locationBias: { circle: { center: { latitude: center.lat, longitude: center.lng }, radius: radiusM } },
+        };
+        if (token) body.pageToken = token;
+        const j = await post('/places:searchText', body, SEARCH_MASK, `s:${q}:${where}:${pg}:${center.lat.toFixed(3)},${center.lng.toFixed(3)}:${radiusM}`);
+        (j.places || []).filter((g) => g && g.id && g.location).forEach((g) => {
+          const p = normalisePlace(g, q);
+          const prev = all.get(p.id);
+          if (prev) prev.matchedTerms = [...new Set([...prev.matchedTerms, q])];
+          else all.set(p.id, p);
+        });
+        token = j.nextPageToken;
+        if (!token) break;
+      }
     }));
     return [...all.values()];
+  },
+  // A small thumbnail for a place's first Google photo. Fetched only when a card is on screen.
+  async photoUri(name, w = 240) {
+    const j = await post('/photo', { name, w }, 'photoUri', `p:${name}:${w}`);
+    return j.photoUri || null;
   },
   async travelTimes({ origins, places, departureTime }) {
     // At most 100 elements per transit request: batch destinations.

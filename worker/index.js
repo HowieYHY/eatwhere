@@ -1,9 +1,12 @@
-// Cloudflare Worker: holds the Google API key, allows only two Google endpoints and one origin, caches for an hour.
+// Cloudflare Worker: holds the Google API key, allows only two Google endpoints (plus place photos) and one origin, caches for an hour.
 // Secrets: wrangler secret put GOOGLE_API_KEY. Var ALLOWED_ORIGIN in wrangler.toml.
 const ROUTES = {
   '/places:searchText': 'https://places.googleapis.com/v1/places:searchText',
   '/distanceMatrix/v2:computeRouteMatrix': 'https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix',
 };
+
+// Place photos: POST /photo {name, w} -> {photoUri}. Only a well-formed Places photo name is accepted, so it can't be used to fetch anything else.
+const PHOTO_NAME = /^places\/[\w-]+\/photos\/[\w-]+$/;
 
 // Daily cap on upstream Google calls (cache misses only). Google won't let Places daily quotas be lowered,
 // so this is the spend guard. Counts in Workers KV (binding "CAP"): the Cache API does nothing on *.workers.dev,
@@ -31,7 +34,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (allowed !== '*' && origin !== allowed) return new Response('Forbidden origin', { status: 403, headers: cors });
     const url = new URL(req.url);
-    const target = ROUTES[url.pathname];
+    const isPhoto = url.pathname === '/photo';
+    const target = isPhoto ? 'photo' : ROUTES[url.pathname];
     if (req.method !== 'POST' || !target) return new Response('Not found', { status: 404, headers: cors });
 
     const body = await req.text();
@@ -47,11 +51,20 @@ export default {
 
     if (!(await underDailyCap(env))) return new Response('Daily limit reached. Try again tomorrow.', { status: 402, headers: cors });
 
-    const res = await fetch(target, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_API_KEY, 'x-goog-fieldmask': mask },
-      body,
-    });
+    let res;
+    if (isPhoto) {
+      let q = null;
+      try { q = JSON.parse(body); } catch { /* falls through to 400 */ }
+      if (!q || !PHOTO_NAME.test(String(q.name))) return new Response('Bad photo name', { status: 400, headers: cors });
+      const w = Math.min(800, Math.max(80, Math.round(Number(q.w)) || 240));
+      res = await fetch(`https://places.googleapis.com/v1/${q.name}/media?maxWidthPx=${w}&skipHttpRedirect=true`, { headers: { 'x-goog-api-key': env.GOOGLE_API_KEY } });
+    } else {
+      res = await fetch(target, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_API_KEY, 'x-goog-fieldmask': mask },
+        body,
+      });
+    }
     const out = new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', ...cors, 'cache-control': 'public, max-age=3600' } });
     if (res.ok) ctx.waitUntil(cache.put(key, out.clone()));
     return out;

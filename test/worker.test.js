@@ -103,3 +103,24 @@ test('a garbage DAILY_CAP falls back to 300', async () => {
   assert.equal((await call('/places:searchText', { env: { CAP, DAILY_CAP: 'abc' } })).status, 200);
   assert.equal((await call('/places:searchText', { body: '{"z":1}', env: { CAP, DAILY_CAP: 'abc' } })).status, 402);
 });
+
+test('photo route: only a well-formed Places photo name goes upstream, as a GET with the key in a header', async () => {
+  reset();
+  const bad = await call('/photo', { body: JSON.stringify({ name: 'places/x/photos/../../secret' }) });
+  assert.equal(bad.status, 400);
+  assert.equal((await call('/photo', { body: 'not json' })).status, 400);
+  assert.equal(upstream.length, 0);
+  const ok = await call('/photo', { body: JSON.stringify({ name: 'places/ChIJabc/photos/AUc_d-1', w: 5000 }) });
+  assert.equal(ok.status, 200);
+  assert.equal(upstream[0].url, 'https://places.googleapis.com/v1/places/ChIJabc/photos/AUc_d-1/media?maxWidthPx=800&skipHttpRedirect=true');
+  assert.equal(upstream[0].init.headers['x-goog-api-key'], 'SECRET-KEY');
+  assert.ok(!upstream[0].url.includes('SECRET-KEY'));
+});
+test('photo route is cached and counts toward the daily cap', async () => {
+  reset();
+  const env = { CAP: kv(), DAILY_CAP: '1' };
+  const body = JSON.stringify({ name: 'places/a/photos/b' });
+  assert.equal((await call('/photo', { body, env })).status, 200);
+  assert.equal((await call('/photo', { body, env })).headers.get('x-cache'), 'HIT');
+  assert.equal((await call('/photo', { body: JSON.stringify({ name: 'places/a/photos/c' }), env })).status, 402);
+});

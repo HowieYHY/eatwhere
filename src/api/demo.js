@@ -50,6 +50,23 @@ const DESSERT = [
   S(103, 'Gelato & Waffles', 0, 0, 'cafe', 4.1, 500, 9, { types: ['dessert', 'ice cream'], hours: simpleHours(12, 24) }),
 ];
 
+// Sample places "inside" any mall, so mall search can be tried without a key. Fixed offsets, so results are stable.
+const MALL_SAMPLES = [
+  ['Ramen Stall', 'japanese_restaurant', 4.4, 1800, 16, ['ramen']], ['Chicken Rice Counter', 'chinese_restaurant', 4.2, 2600, 6, ['chicken rice', 'food court']],
+  ['Mala Pot', 'chinese_restaurant', 4.1, 1200, 14, ['mala', 'hotpot']], ['Brunch Cafe', 'cafe', 4.5, 900, 18, ['brunch', 'coffee']],
+  ['Sushi Belt', 'japanese_restaurant', 4.3, 2200, 22, ['sushi']], ['Korean Fried Chicken', 'korean_restaurant', 4.0, 700, 15, ['korean', 'fried chicken']],
+  ['Dim Sum House', 'chinese_restaurant', 4.2, 1500, 20, ['dim sum']], ['Thai Kitchen', 'thai_restaurant', 4.1, 800, 13, ['tom yum', 'thai']],
+  ['Bubble Tea Corner', 'cafe', 4.2, 3000, 6, ['bubble tea', 'dessert']], ['Burger Joint', 'american_restaurant', 4.3, 1900, 17, ['burger']],
+  ['Curry Place', 'indian_restaurant', 4.0, 600, 11, ['curry', 'prata']], ['Food Court', 'food_court', 3.9, 5200, 7, ['food court', 'hawker']],
+];
+function mallSamples(mall) {
+  return MALL_SAMPLES.map(([n, t, r, v, c, ty], i) => {
+    const a = (i / MALL_SAMPLES.length) * Math.PI * 2;
+    return S(`m${mall.name.replace(/\W/g, '')}${i}`, `${n}`, mall.lat + Math.sin(a) * 0.0004, mall.lng + Math.cos(a) * 0.0004, t, r, v, c,
+      { types: ty, address: `#0${1 + (i % 4)}-${10 + i * 3} ${mall.name}, Singapore ${mall.postal || ''}`.trim() });
+  });
+}
+
 function transitMin(a, b) {
   // Rough transit estimate: walk/wait 9 min + ~2.6 min per km straight-line. Capped.
   return Math.min(95, Math.round(9 + haversineKm(a, b) * 2.6));
@@ -57,7 +74,8 @@ function transitMin(a, b) {
 
 export const demo = {
   name: 'demo',
-  async searchPlaces({ center, radiusM }) {
+  async searchPlaces({ center, radiusM, mall }) {
+    if (mall) return mallSamples(mall);
     const r = Math.max(radiusM / 1000, 4);
     return PLACES.filter((p) => haversineKm(p, center) <= r + 6);
   },

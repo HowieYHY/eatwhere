@@ -194,3 +194,60 @@ input:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px okl
 .pick-name { font-family: var(--display); font-weight: 750; font-size: 1.375rem; text-align: center; min-height: 2.6em; }
 .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); background: var(--ink); color: var(--paper); padding: 10px 18px; border-radius: 99px; font-size: 0.9375rem; opacity: 0; pointer-events: none; transition: all 0.3s var(--ease); z-index: 50; max-width: 90vw; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* Setup: malls, near me, fine-tune */
+.malls { margin: 12px 0 0; }
+.malls:empty { display: none; }
+.chip.mall { border-color: var(--ink); background: var(--paper-2); padding-right: 10px; }
+.chip.mall .icon { width: 18px; height: 18px; }
+.chip.mall .x { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 99px; color: var(--ink-2); }
+.chip.mall .x .icon { width: 14px; height: 14px; }
+.chip.mall:hover .x { background: var(--paper-3); color: var(--ink); }
+#peopleForm { margin-top: 18px; }
+.nearme { margin-top: 12px; border-style: dashed; }
+.people:empty, .groups:empty { display: none; }
+.tune { padding: 0; }
+.tune > summary { list-style: none; cursor: pointer; padding: 18px 0; display: flex; align-items: baseline; gap: 12px; min-height: 56px; }
+.tune > summary::-webkit-details-marker { display: none; }
+.tune > summary h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
+.tune > summary::after { content: '+'; margin-left: auto; font-size: 1.5rem; line-height: 1; color: var(--ink-2); }
+.tune[open] > summary::after { content: '–'; }
+.tune-sum { color: var(--ink-2); font-size: 0.875rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tune[open] .tune-sum { display: none; }
+.tune[open] { padding-bottom: 18px; }
+
+/* Results: mall filter, scope lines */
+.mallf { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+.mallf::-webkit-scrollbar { display: none; }
+.mallf:empty { display: none; }
+.chip.small { min-height: 36px; padding: 0 12px; font-size: 0.875rem; white-space: nowrap; flex: none; gap: 6px; }
+.chip.small .num { opacity: 0.7; font-weight: 600; }
+.scope { margin: 14px 0 0; font-weight: 650; font-family: var(--display); font-size: 1.0625rem; }
+.notice.soft { background: var(--paper-2); color: var(--ink-2); }
+
+/* Card: thumbnail, extra info */
+.cbody { min-width: 0; }
+.chead { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.chead .titles { min-width: 0; }
+.thumb { flex: none; width: 72px; height: 72px; border-radius: 12px; background: var(--paper-2); overflow: hidden; position: relative; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 0.35s var(--ease); }
+.thumb.on img, .thumb img[src] { opacity: 1; }
+.info { margin-top: 6px; font-size: 0.875rem; }
+.info summary { cursor: pointer; font-weight: 600; color: var(--ink-2); min-height: 32px; display: flex; align-items: center; }
+.blurb { margin: 6px 0 0; }
+.revs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.revs p { margin: 0; max-width: 62ch; }
+.revs small, .src { color: var(--ink-2); font-size: 0.8125rem; }
+.src { margin: 8px 0 0; }
+.links { margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.links a { color: var(--chilli); font-weight: 600; text-underline-offset: 3px; }
+.more { padding: 28px 0 40px; text-align: center; color: var(--ink-2); font-size: 0.9375rem; display: grid; gap: 12px; justify-items: center; }
+.more .spinner { margin: 0 auto 4px; }
+
+/* How it works */
+.how { margin: 8px 0 14px; padding-left: 20px; display: grid; gap: 8px; font-size: 0.9375rem; max-width: 66ch; }
+.weights { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 0.875rem; }
+.weights th, .weights td { padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--rule); }
+.weights th:first-child, .weights td:first-child { text-align: left; }
+.sheet-in h3 { margin-top: 18px; }
+@media (prefers-reduced-motion: reduce) { .thumb img { transition: none; } }
