@@ -25,12 +25,8 @@ export const CONFIG = {
   cacheMinutes: 60,
   radii: [2500, 5000, 9000],
   minCandidates: 12,
-  dessertRadiusM: 500,
-  presets: {
-    'Cheap & near': { F: 0.35, R: 0.15, M: 0.2, A: 0.3 },
-    'Worth the trip': { F: 0.15, R: 0.45, M: 0.25, A: 0.15 },
-    'Fair for everyone': { F: 0.45, R: 0.2, M: 0.2, A: 0.15 },
-  },
+  // Fairness, Rating, Match, Affordability. One fixed blend: fairness first, the rest evenly behind it.
+  weights: { F: 0.45, R: 0.2, M: 0.2, A: 0.15 },
 };
 
 // Proxy for Google APIs. Leave empty to run in demo mode with bundled sample places.

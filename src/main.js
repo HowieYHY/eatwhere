@@ -26,7 +26,6 @@ if (saved.weeks) CONFIG.recentWeeks = saved.weeks;
 const S = {
   people: (store.get().lastPeople || []).map((p) => ({ ...p, station: p.station || null })),
   meetAt: nextMealSlot(),
-  size: null,
   malls: (saved.malls || []).map(findMall).filter(Boolean),
   craving: saved.craving || '',
   cuisines: new Set(saved.cuisines || []),
@@ -34,18 +33,13 @@ const S = {
   halal: !!saved.halal,
   vegetarian: !!saved.vegetarian,
   rainy: !!saved.rainy,
-  preset: saved.preset || 'Fair for everyone',
-  custom: saved.custom || { F: 0.3, R: 0.25, M: 0.25, A: 0.2 },
   view: 'setup',
-  tab: 'list',
   run: null, // { items, dropped, mid, prefs, people, demo }
   status: null, // loading message
   error: null,
-  open: null, // card id with details open
   session: null, order: [], mallFilter: null, busyMore: false, moreError: null,
 };
 let nextId = Date.now();
-let map = null;
 let runToken = 0;
 
 function nextMealSlot() {
@@ -59,11 +53,11 @@ function nextMealSlot() {
 }
 const pad = (n) => String(n).padStart(2, '0');
 const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const groupSize = () => S.size ?? Math.max(S.people.length, 1);
+const groupSize = () => Math.max(S.people.length, 1);
 
 function persist() {
   store.set({
-    settings: { malls: S.malls.map((m) => m.name), craving: S.craving, cuisines: [...S.cuisines], budget: S.budget, halal: S.halal, vegetarian: S.vegetarian, rainy: S.rainy, preset: S.preset, custom: S.custom, weeks: CONFIG.recentWeeks },
+    settings: { malls: S.malls.map((m) => m.name), craving: S.craving, cuisines: [...S.cuisines], budget: S.budget, halal: S.halal, vegetarian: S.vegetarian, rainy: S.rainy, weeks: CONFIG.recentWeeks },
     lastPeople: S.people.filter((p) => !p.live).map((p) => ({ id: p.id, name: p.name, area: p.area, station: p.station })),
   });
   updateTuneSum();
@@ -131,7 +125,6 @@ function renderPeople() {
         : `${esc(p.name)} <small>${esc(p.area)}: pick a station</small>`;
     return `<li><button class="chip${p.station ? '' : ' warn'}" data-person="${p.id}" aria-label="Edit ${esc(p.name)}">${body}</button></li>`;
   }).join('');
-  if (S.size == null) $('#size').value = groupSize();
   renderGroups();
 }
 
@@ -197,7 +190,6 @@ $('#groups').addEventListener('click', (e) => {
   if (load) {
     const g = store.get().groups[+load.dataset.load];
     S.people = g.people.map((p) => ({ id: ++nextId, name: p.name, area: p.area || p.station.name, station: lookupStation(p.station.name) || p.station }));
-    S.size = null;
     persist(); renderPeople(); toast(`Loaded ${g.name}`);
   } else if (e.target.closest('[data-savegroup]')) {
     openSheet(`<h2>Save group</h2>
@@ -218,11 +210,6 @@ $('#groups').addEventListener('click', (e) => {
 // ---------- setup: other inputs ----------
 $('#when').value = toLocalInput(S.meetAt);
 $('#when').addEventListener('change', (e) => { const d = new Date(e.target.value); if (!isNaN(d)) S.meetAt = d; });
-$('#size').addEventListener('input', (e) => { const n = parseInt(e.target.value, 10); S.size = n > 0 ? Math.min(n, 99) : null; });
-$('#size').addEventListener('blur', (e) => { e.target.value = groupSize(); });
-$('#sizeUp').onclick = () => { S.size = Math.min(99, groupSize() + 1); $('#size').value = S.size; };
-$('#sizeDown').onclick = () => { S.size = Math.max(1, groupSize() - 1); $('#size').value = S.size; };
-
 $('#craving').value = S.craving;
 $('#craving').addEventListener('input', (e) => { S.craving = e.target.value; persist(); });
 $('#budget').value = S.budget;
@@ -267,7 +254,7 @@ async function go() {
     ready = S.people.filter((p) => p.station);
   }
   if (ready.length < S.people.length) toast('Some people have no station yet and were left out.');
-  S.view = 'results'; S.tab = 'list'; S.error = null; S.run = null; S.status = 'Starting…'; S.order = []; S.mallFilter = null; S.moreError = null;
+  S.view = 'results'; S.error = null; S.run = null; S.status = 'Starting…'; S.order = []; S.mallFilter = null; S.moreError = null;
   document.querySelector('.app').dataset.view = 'results';
   window.scrollTo({ top: 0 });
   renderResults();
@@ -300,7 +287,7 @@ $('#openSaved').onclick = openSaved;
 $('#openHow').onclick = openHow;
 
 // ---------- results ----------
-const weights = () => normaliseWeights(S.preset === 'Custom' ? S.custom : CONFIG.presets[S.preset]);
+const weights = () => normaliseWeights(CONFIG.weights);
 
 function tagMalls() {
   S.run.items.forEach((it) => { if (it.mall === undefined) it.mall = mallOfPlace(it.place); });
@@ -376,19 +363,13 @@ function mallFilterHtml() {
 
 function renderResults() {
   const root = $('#results');
-  if (map) { map.remove(); map = null; }
-  const presets = [...Object.keys(CONFIG.presets), 'Custom'];
-  const w = S.custom;
   root.innerHTML = `
     <div class="res-head">
       <div class="line">
         <button class="back" data-a="back">${icon('back')} Edit</button>
         <h2 id="resCount">${S.run ? '' : 'Finding food'}</h2>
-        ${S.run ? `<div class="seg view" role="group" aria-label="View"><button data-tab="list" aria-pressed="${S.tab === 'list'}">List</button><button data-tab="map" aria-pressed="${S.tab === 'map'}">Map</button></div>` : ''}
       </div>
       <div id="mallFilters"></div>
-      <div class="seg" role="group" aria-label="Ranking preset">${presets.map((p) => `<button data-preset="${esc(p)}" aria-pressed="${S.preset === p}">${esc(p)}</button>`).join('')}</div>
-      ${S.preset === 'Custom' ? `<div class="sliders">${[['F', 'Fairness'], ['R', 'Rating'], ['M', 'Match'], ['A', 'Affordability']].map(([k, l]) => `<label>${l}<input type="range" min="0" max="1" step="0.05" value="${w[k]}" data-w="${k}" /><output>${Math.round(w[k] * 100)}</output></label>`).join('')}</div>` : ''}
     </div>
     <div id="resBody"></div>`;
   renderBody();
@@ -405,46 +386,52 @@ function cardHtml(it, i) {
   const p = it.place;
   const fav = !!store.get().favourites[p.id];
   const cost = it.cost.sgd == null ? 'price n/a' : `~$${Math.round(it.cost.sgd)}${it.cost.est ? ' est.' : ''}`;
-  const flags = [];
-  it.flags.lastTrain.forEach((l) => flags.push(`<span class="flag warn">Last train: ${esc(l.person)} ${l.slack < 0 ? 'may miss it' : `only ${l.slack} min spare`}</span>`));
-  if (it.flags.groupWarn) flags.push('<span class="flag warn">No bookings: risky for 6+</span>');
-  else if (it.flags.reservable) flags.push('<span class="flag good">Takes bookings</span>');
-  if (it.flags.goodForGroups) flags.push('<span class="flag good">Good for groups</span>');
-  if (it.sheltered) flags.push('<span class="flag good">Mall or sheltered (est.)</span>');
-  if (it.flags.verify) flags.push('<span class="flag warn">Verify dietary match</span>');
-  if (it.flags.overBudgetEst) flags.push('<span class="flag warn">Might run over budget</span>');
+  // Only things that should change a decision stay on the card; the rest lives under Details.
+  const warn = [];
+  it.flags.lastTrain.forEach((l) => warn.push(`Last train: ${esc(l.person)} ${l.slack < 0 ? 'may miss it' : `only ${l.slack} min spare`}`));
+  if (it.flags.groupWarn) warn.push('No bookings: risky for 6+');
+  if (it.flags.overBudgetEst) warn.push('Might run over budget');
+  if (it.flags.verify) warn.push('Verify dietary match');
+  const good = [];
+  if (it.flags.reservable && !it.flags.groupWarn) good.push('Takes bookings');
+  if (it.flags.goodForGroups) good.push('Good for groups');
+  if (it.sheltered) good.push('Mall or sheltered (est.)');
   const sub = it.sub;
   const bars = [['Fairness', sub.F], ['Rating', sub.R], ['Match', sub.M], ['Affordability', sub.A]].filter(([, v]) => v != null)
     .map(([l, v]) => `<div class="bar"><span>${l}</span><i style="--v:${v.toFixed(2)}"></i><span>${Math.round(v * 100)}</span></div>`).join('');
   const names = S.run.people;
   const where = it.mall ? [it.mall, unitOf(p)].filter(Boolean).join(' ') : areaOf(p);
-  const meta = [where, cuisineOf(p), cost, p.rating != null ? `${p.rating.toFixed(1)}★ (${fmtReviews(p.reviews)})` : 'no rating'].filter(Boolean).join(' · ');
+  const kind = cuisineOf(p) === 'Restaurant' ? '' : cuisineOf(p); // 'Restaurant' says nothing
+  const meta = [where, kind, it.cost.sgd == null ? '' : cost, p.rating != null ? `${p.rating.toFixed(1)}★ (${fmtReviews(p.reviews)})` : 'no rating'].filter(Boolean).join(' · ');
   const uri = p.photo && photoUris.get(p.photo);
   const thumb = p.photo ? `<div class="thumb" data-photo="${esc(p.photo)}" aria-hidden="true">${uri ? `<img src="${esc(uri)}" alt="" loading="lazy" />` : ''}</div>` : '';
-  const trips = names.length
-    ? `<p class="longest">Longest trip <b class="num">${rangeLabel(it.maxT)} min</b> (${esc(it.longestWho)})</p>
-      <ul class="times">${names.map((n, k) => `<li class="num${it.times[k] === it.maxT ? ' max' : ''}">${esc(n.name)} ${it.times[k] == null ? 'no route' : rangeLabel(it.times[k])}</li>`).join('')}</ul>` : '';
+  const longest = names.length ? `<p class="longest">Longest trip <b class="num">${rangeLabel(it.maxT)} min</b> (${esc(it.longestWho)})</p>` : '';
+  const trips = names.length > 1 ? `<ul class="times">${names.map((n, k) => `<li class="num${it.times[k] === it.maxT ? ' max' : ''}">${esc(n.name)} ${it.times[k] == null ? 'no route' : rangeLabel(it.times[k])}</li>`).join('')}</ul>` : '';
   const revs = (p.reviewSnippets || []).map((r) => `<li><p>${esc(r.text)}${r.text.length >= 220 ? '…' : ''}</p><small>${'★'.repeat(Math.round(r.stars || 0))} ${esc(r.who)}${r.when ? `, ${esc(r.when)}` : ''}</small></li>`).join('');
-  const info = p.demo ? '' : `<details class="info"><summary>Reviews, photos and menu</summary>
-      ${p.summary ? `<p class="blurb">${esc(p.summary)}</p>` : ''}
-      ${revs ? `<ul class="revs">${revs}</ul>` : ''}
-      <p class="links">${p.website ? `<a href="${esc(p.website)}" target="_blank" rel="noopener">Website</a>` : ''}<a href="${esc(p.mapsUri || '#')}" target="_blank" rel="noopener">Menu, photos and all reviews on Google Maps</a></p>
-      <p class="src">From Google Maps. Google doesn't give apps a place's menu, so it's on the Maps page.${p.photoBy ? ` Photo: ${esc(p.photoBy)}.` : ''}</p></details>`;
+  const google = p.demo ? '' : `${p.summary ? `<p class="blurb">${esc(p.summary)}</p>` : ''}${revs ? `<ul class="revs">${revs}</ul>` : ''}
+      ${p.website ? `<p class="links"><a href="${esc(p.website)}" target="_blank" rel="noopener">Website</a></p>` : ''}
+      <p class="src">From Google Maps. Menus aren't shared with apps, so they're on the Maps page.${p.photoBy ? ` Photo: ${esc(p.photoBy)}.` : ''}</p>`;
   return `<li class="card reveal" style="--i:${Math.min(i % PAGE, 8)}" id="c-${esc(p.id)}" data-id="${esc(p.id)}">
     <div class="rank">${i + 1}</div>
     <div class="cbody">
       <div class="chead"><div class="titles"><h3>${esc(p.name)}</h3><p class="meta">${esc(meta)}</p></div>${thumb}</div>
-      ${trips}
-      ${flags.length ? `<div class="flags">${flags.join('')}</div>` : ''}
-      <details class="why"><summary>Why this rank</summary><div class="bars">${bars}</div>${names.length ? '' : '<p class="src">No start points were added, so fairness isn\'t part of the score.</p>'}</details>
-      ${info}
+      ${longest}
+      ${warn.length ? `<p class="warn">${warn.join(' · ')}</p>` : ''}
       <div class="actions">
-        <button class="act" data-a="fav" aria-pressed="${fav}">${icon('heart', fav)} ${fav ? 'Saved' : 'Favourite'}</button>
-        <button class="act" data-a="ate">${icon('check')} We ate here</button>
-        <button class="act" data-a="dessert">${icon('cup')} Dessert nearby</button>
         <a class="act" href="${esc(p.mapsUri || '#')}" target="_blank" rel="noopener">${icon('out')} Maps</a>
-        <button class="act" data-a="never">${icon('ban')} Not again</button>
+        <button class="act" data-a="fav" aria-pressed="${fav}">${icon('heart', fav)} ${fav ? 'Saved' : 'Save'}</button>
       </div>
+      <details class="info"><summary>Details</summary>
+        ${trips}
+        ${good.length ? `<p class="goodline">${good.join(' · ')}</p>` : ''}
+        ${google}
+        <div class="bars">${bars}</div>
+        <p class="src">How fair, well rated, matching and cheap it is.${names.length ? '' : ' No start points were added, so fairness is not part of it.'}</p>
+        <div class="actions quiet">
+          <button class="act" data-a="ate">${icon('check')} We ate here</button>
+          <button class="act" data-a="never">${icon('ban')} Not again</button>
+        </div>
+      </details>
     </div>
   </li>`;
 }
@@ -493,32 +480,24 @@ function renderBody() {
   if (countEl) countEl.textContent = `${ranked.length}${S.run.exhausted ? '' : '+'} place${ranked.length === 1 ? '' : 's'}`;
   const mf = $('#mallFilters');
   if (mf) mf.innerHTML = mallFilterHtml();
-  const demoNote = S.run.demo ? '<p class="notice">Demo data: sample places and estimated travel times. Connect the Google proxy for real results.</p>' : '';
+  const demoNote = S.run.demo ? '<p class="notice">Demo data: sample places and estimated travel times.</p>' : '';
   const where = S.run.malls && S.run.malls.length ? `<p class="scope">Inside ${esc(S.run.malls.map((m) => m.name).join(', '))}</p>` : '';
-  const noPeople = !S.run.people.length ? '<p class="notice soft">No start points added, so the order uses rating, match and price. Add where people are coming from to rank by fair travel too.</p>' : '';
-  const head = demoNote + where + noPeople;
+  const head = demoNote + where;
   if (!ranked.length) {
-    const msg = S.mallFilter ? 'No places in that mall yet. Pick All to see everything found.' : hid ? `Hidden: ${esc(hid)}.` : 'Nothing came back for this area.';
-    el.innerHTML = `${head}<div class="status"><p><b>No places match.</b></p><p>${msg} Try a later or earlier time, a higher budget, or fewer filters.</p><button class="btn small" data-a="back">Change inputs</button></div>${S.run.exhausted ? '' : '<div class="more" id="moreFoot"></div>'}`;
+    const msg = S.mallFilter ? 'Nothing in that mall yet. Pick All to see everything found.' : hid ? `Hidden: ${esc(hid)}.` : 'Nothing came back for this area.';
+    el.innerHTML = `${head}<div class="status"><p><b>No places match.</b></p><p>${msg} Try a different time or fewer filters.</p><button class="btn small" data-a="back">Change inputs</button></div>${S.run.exhausted ? '' : '<div class="more" id="moreFoot"></div>'}`;
     renderFoot(); observeMore();
     return;
   }
-  const surprise = `<div class="actions"><button class="btn small" data-a="wheel" ${ranked.length < 2 ? 'disabled title="Needs at least 2 places"' : ''}>${icon('dice')} Surprise me</button></div>`;
-  if (S.tab === 'map') {
-    el.innerHTML = `${head}<div class="map" id="map" role="application" aria-label="Map of ranked places"></div>${surprise}`;
-    drawMap(ranked);
-    return;
-  }
-  el.innerHTML = `${head}${surprise}<ol class="list">${S.order.map((id, i) => cardHtml(byId.get(id), i)).join('')}</ol>
-    <div class="more" id="moreFoot">${footHtml(tail)}</div>${hid ? `<p class="hidden-note">Hidden: ${esc(hid)}.</p>` : ''}`;
+  el.innerHTML = `${head}<ol class="list">${S.order.map((id, i) => cardHtml(byId.get(id), i)).join('')}</ol><div class="more" id="moreFoot">${footHtml(tail)}</div>`;
   hydratePhotos();
   observeMore();
 }
 
 // ---------- how it works ----------
 function openHow() {
-  const pct = (w) => Object.fromEntries(Object.entries(normaliseWeights(w)).map(([k, v]) => [k, Math.round(v * 100)]));
-  const rows = Object.entries(CONFIG.presets).map(([n, w]) => { const p = pct(w); return `<tr><th scope="row">${esc(n)}</th><td class="num">${p.F}%</td><td class="num">${p.R}%</td><td class="num">${p.M}%</td><td class="num">${p.A}%</td></tr>`; }).join('');
+  const w = normaliseWeights(CONFIG.weights);
+  const pc = (k) => Math.round(w[k] * 100);
   const f = CONFIG.fairness;
   openSheet(`
     <h2>How this works</h2>
@@ -528,7 +507,7 @@ function openHow() {
       <li><b>Travel times</b>: Google's public-transport routing (Routes API), for the meetup time you set, from each person's start point to each place. Shown as a range because start points are the nearest MRT station, not a street address.</li>
       <li><b>Start points</b>: a built-in list of areas and MRT stations. Names it doesn't know are looked up on OpenStreetMap and snapped to the nearest station. "Use my location" uses your phone's position for you only.</li>
       <li><b>Malls</b>: a built-in list of 100 or so malls with their coordinates from OpenStreetMap. A place counts as inside a mall when its Google address has the mall's postal code or a unit number (like #02-14) right at the mall.</li>
-      <li><b>Map tiles</b>: OpenStreetMap. <b>Your favourites, history and settings</b>: stored on this device only.</li>
+      <li><b>Your favourites, history and settings</b>: stored on this device only.</li>
     </ul>
     <h3>What is estimated, not known</h3>
     <ul class="how">
@@ -544,59 +523,19 @@ function openHow() {
       <li><b>Match</b>: whether the place's name or type fits your craving and chosen cuisines. Favourites get a bonus. With no craving it is neutral.</li>
       <li><b>Affordability</b>: cheaper than your budget (or $${CONFIG.defaultBudgetCap}) scores higher.</li>
     </ul>
-    <p>The scores are combined with the weights of the preset you pick. With no start points, fairness is left out and the others are rescaled. Rainy day adds a small bonus to sheltered places.</p>
-    <table class="weights"><thead><tr><th></th><th>Fairness</th><th>Rating</th><th>Match</th><th>Price</th></tr></thead><tbody>${rows}</tbody></table>
-    <p>Only the first ${CONFIG.candidatesToMatrix} candidates are routed at a time, picked by a quick score on rating, match and closeness. Scrolling to the end routes the next batch, so the list keeps going from best to least favourable. Changing presets or the mall filter never calls Google again.</p>
-    <p class="src">Every card has "Why this rank" showing its four scores.</p>`);
+    <p>They are combined as fairness ${pc('F')}%, rating ${pc('R')}%, match ${pc('M')}% and price ${pc('A')}%. With no start points, fairness is left out and the others are rescaled. Rainy day adds a small bonus to sheltered places.</p>
+    <p>Only the first ${CONFIG.candidatesToMatrix} candidates are routed at a time, picked by a quick score on rating, match and closeness. Scrolling to the end routes the next batch, so the list keeps going from best to least favourable. The mall filter never calls Google again.</p>
+    <p class="src">Open Details on any card to see its four scores.</p>`);
 }
-
-async function drawMap(ranked) {
-  let L;
-  try { L = (await import('leaflet')).default; } catch {
-    const box = $('#map');
-    if (box) box.outerHTML = '<p class="notice err" role="alert">The map could not load. Check your connection; the list still works.</p>';
-    return;
-  }
-  const el = $('#map');
-  if (!el) return;
-  map = L.map(el, { zoomControl: true, attributionControl: true });
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
-  const pts = [];
-  S.run.people.forEach((p, pi) => {
-    const ic = L.divIcon({ className: '', html: `<div class="pin person"><b>${String.fromCharCode(65 + (pi % 26))}</b></div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
-    L.marker([p.station.lat, p.station.lng], { icon: ic, title: `${String.fromCharCode(65 + (pi % 26))}: ${p.name} · ${p.station.name}` }).addTo(map).bindPopup(`${esc(p.name)} · ${esc(p.station.name)} MRT`);
-    pts.push([p.station.lat, p.station.lng]);
-  });
-  ranked.slice(0, 15).forEach((it, i) => {
-    const ic = L.divIcon({ className: '', html: `<div class="pin"><b>${i + 1}</b></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
-    L.marker([it.place.lat, it.place.lng], { icon: ic, title: it.place.name }).addTo(map)
-      .bindPopup(`<b>${esc(it.place.name)}</b><br>Longest trip ${rangeLabel(it.maxT)} min (${esc(it.longestWho)})`);
-    pts.push([it.place.lat, it.place.lng]);
-  });
-  map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
-}
-
-$('#results').addEventListener('input', (e) => {
-  const k = e.target.dataset.w;
-  if (!k) return;
-  S.custom[k] = +e.target.value;
-  e.target.nextElementSibling.textContent = Math.round(S.custom[k] * 100);
-  persist();
-  reorder();
-  renderBody(); // instant re-sort, no API calls
-});
 
 $('#results').addEventListener('click', (e) => {
-  const t = e.target.closest('[data-tab],[data-preset],[data-a],[data-mallf]');
+  const t = e.target.closest('[data-a],[data-mallf]');
   if (!t) return;
   if (t.dataset.mallf !== undefined) { S.mallFilter = t.dataset.mallf || null; S.order = []; renderBody(); return; }
-  if (t.dataset.tab) { S.tab = t.dataset.tab; renderResults(); return; }
-  if (t.dataset.preset) { S.preset = t.dataset.preset; persist(); reorder(); renderResults(); return; }
   const a = t.dataset.a;
   if (a === 'back') { S.view = 'setup'; document.querySelector('.app').dataset.view = 'setup'; window.scrollTo({ top: 0 }); return; }
   if (a === 'retry') { go(); return; }
   if (a === 'more') { loadMore(); return; }
-  if (a === 'wheel') { openWheel(); return; }
   const card = t.closest('.card');
   const it = card && S.run.items.find((x) => x.place.id === card.dataset.id);
   if (!it) return;
@@ -604,68 +543,7 @@ $('#results').addEventListener('click', (e) => {
   if (a === 'fav') { toggleFavourite(p); t.setAttribute('aria-pressed', !!store.get().favourites[p.id]); t.innerHTML = `${icon('heart', !!store.get().favourites[p.id])} ${store.get().favourites[p.id] ? 'Saved' : 'Favourite'}`; }
   if (a === 'ate') { logAte(p); toast(`Logged. Hidden for ${CONFIG.recentWeeks} weeks.`); renderResults(); }
   if (a === 'never') { toggleNotAgain(p); toast('Hidden for good. To undo, remove it in Settings and search again.'); renderResults(); }
-  if (a === 'dessert') openDessert(p);
 });
-
-// ---------- dessert ----------
-async function openDessert(place) {
-  openSheet(`<h2>Dessert near ${esc(place.name)}</h2><div class="status"><div class="spinner"></div>Looking within about ${CONFIG.dessertRadiusM} m…</div>`);
-  try {
-    const list = (await provider.dessertNear({ place })).slice(0, 6);
-    const body = list.length
-      ? `<ul class="rows">${list.map((d) => `<li><span>${esc(d.name)}<br><small>${d.rating != null ? `${d.rating.toFixed(1)}★ (${fmtReviews(d.reviews)})` : 'no rating'}</small></span><a class="act" href="${esc(d.mapsUri)}" target="_blank" rel="noopener">${icon('out')} Maps</a></li>`).join('')}</ul>`
-      : '<p class="empty">Nothing found within 500 m.</p>';
-    $('#sheetBody').innerHTML = `<div class="sheet-in"><h2>Dessert near ${esc(place.name)}</h2>${body}</div>`;
-  } catch (e) {
-    $('#sheetBody').innerHTML = `<div class="sheet-in"><h2>Dessert</h2><p class="notice err">${esc(friendlyError(e))}</p></div>`;
-  }
-}
-
-// ---------- surprise me wheel ----------
-function openWheel() {
-  const top = visibleRanked().slice(0, 5);
-  const n = top.length;
-  const colours = ['oklch(52% 0.19 31)', 'oklch(24% 0.03 45)', 'oklch(44% 0.09 155)', 'oklch(46% 0.1 70)', 'oklch(38% 0.06 55)'];
-  const a = 360 / n;
-  const pol = (deg, r) => [100 + r * Math.sin((deg * Math.PI) / 180), 100 - r * Math.cos((deg * Math.PI) / 180)];
-  const slices = top.map((it, i) => {
-    const [x1, y1] = pol(i * a, 98); const [x2, y2] = pol((i + 1) * a, 98);
-    const [tx, ty] = pol((i + 0.5) * a, 62);
-    const label = it.place.name.replace(/^Sample · /, '');
-    return `<path d="M100 100 L${x1} ${y1} A98 98 0 0 1 ${x2} ${y2} Z" fill="${colours[i % colours.length]}" stroke="oklch(96.5% 0.022 85)" stroke-width="2"/>
-      <text x="${tx}" y="${ty}" fill="oklch(98% 0.01 85)" font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(${(i + 0.5) * a - 90 + ((i + 0.5) * a > 180 ? 180 : 0)} ${tx} ${ty})">${esc(label.length > 17 ? label.slice(0, 16) + '…' : label)}</text>`;
-  }).join('');
-  openSheet(`<h2>Surprise me</h2><div class="wheel-wrap">
-    <div class="wheel"><div class="ptr"></div><svg viewBox="0 0 200 200" id="wheelSvg" role="img" aria-label="Wheel of the top ${n} places">${slices}</svg></div>
-    <div class="pick-name" id="pick" aria-live="polite">Top ${n} places on the wheel</div>
-    <div class="sheet-actions"><button class="btn primary" id="spin">Spin</button><button class="btn" id="showPick" hidden>Show on list</button></div></div>`, (root) => {
-    let rot = 0; let chosen = -1; let busy = false;
-    const svg = $('#wheelSvg', root);
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const finish = () => {
-      busy = false;
-      $('#pick', root).textContent = top[chosen].place.name.replace(/^Sample · /, '');
-      $('#showPick', root).hidden = false; $('#spin', root).disabled = false; $('#spin', root).textContent = 'Spin again';
-    };
-    $('#spin', root).onclick = () => {
-      if (busy) return;
-      busy = true; $('#spin', root).disabled = true; $('#showPick', root).hidden = true; $('#pick', root).textContent = '…';
-      chosen = Math.floor(Math.random() * n);
-      const jitter = (Math.random() - 0.5) * a * 0.7;
-      rot += 360 * 5 + ((360 - ((rot % 360) + (chosen + 0.5) * a + jitter) + 720) % 360);
-      if (reduce) { svg.style.transition = 'none'; svg.style.transform = `rotate(${rot}deg)`; finish(); return; }
-      svg.style.transform = `rotate(${rot}deg)`;
-      svg.addEventListener('transitionend', finish, { once: true });
-    };
-    $('#showPick', root).onclick = () => {
-      closeSheet();
-      const id = top[chosen].place.id;
-      if (S.tab !== 'list') { S.tab = 'list'; renderResults(); }
-      const el = document.getElementById(`c-${CSS.escape(id)}`) || [...document.querySelectorAll('.card')].find((c) => c.dataset.id === id);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    };
-  });
-}
 
 // ---------- saved / settings ----------
 function openSaved() {

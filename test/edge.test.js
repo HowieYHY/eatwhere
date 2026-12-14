@@ -154,7 +154,7 @@ test('ranking: weights of zero, NaN-free, stable ties, preset changes order', ()
   const travel = new Map([['near', [10]], ['good', [55]]]);
   const { items } = buildResults({ places, travel, people, prefs: { meetAt: m, craving: '', cuisines: [], groupSize: 1 }, ctx: {} });
   const prefs = { meetAt: m };
-  assert.equal(rankItems(items, normaliseWeights(CONFIG.presets['Fair for everyone']), prefs)[0].place.id, 'near');
+  assert.equal(rankItems(items, normaliseWeights(CONFIG.weights), prefs)[0].place.id, 'near');
   assert.equal(rankItems(items, normaliseWeights({ F: 0.05, R: 0.9, M: 0, A: 0.05 }), prefs)[0].place.id, 'good');
   const zero = rankItems(items, normaliseWeights({ F: 0, R: 0, M: 0, A: 0 }), prefs);
   assert.ok(zero.every((x) => Number.isFinite(x.score)));

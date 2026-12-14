@@ -131,15 +131,6 @@ export const google = {
     }
     return out;
   },
-  async dessertNear({ place }) {
-    const body = {
-      textQuery: 'dessert bubble tea cafe', languageCode: 'en', regionCode: 'SG', pageSize: 10,
-      locationBias: { circle: { center: { latitude: place.lat, longitude: place.lng }, radius: CONFIG.dessertRadiusM } },
-    };
-    const j = await post('/places:searchText', body, SEARCH_MASK, `d:${place.id}`);
-    return (j.places || []).filter((g) => g && g.id && g.location).map((g) => normalisePlace(g)).filter((p) => p.id !== place.id)
-      .sort((a, b) => (b.rating || 0) - (a.rating || 0));
-  },
   note: '',
 };
 export { CUISINE_MATCH };

@@ -100,15 +100,13 @@ async function main() {
     ok(!(await page.$eval('#demoPill', (e) => e.hidden)), 'demo pill shown');
     ok(await page.$eval('#setup', (e) => e.offsetParent !== null), 'setup visible');
     ok(await page.$eval('#results', (e) => e.offsetParent === null), 'results hidden on mobile');
-    eq(await page.$eval('#size', (e) => e.value), '1', 'default size');
+    eq(await count(page, '#size, [data-tab], [data-preset], .seg'), 0, 'no group-size stepper, map toggle or preset bar');
   });
-  await t('people: add several, names, stations, size follows count', 'demo', async ({ page }) => {
+  await t('people: add several, names, stations, chips and stations', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, tampines, NUS, AMK');
     eq(await count(page, '#people li'), 4, 'chips');
     ok((await $text(page, '#people li:nth-child(3) button')).includes('Kent Ridge'), 'NUS -> Kent Ridge');
-    eq(await page.$eval('#size', (e) => e.value), '4', 'size');
-    await page.click('#sizeUp'); eq(await page.$eval('#size', (e) => e.value), '5', 'stepper up');
-    await addPeople(page, 'jurong'); eq(await page.$eval('#size', (e) => e.value), '5', 'size sticks after manual change');
+    await addPeople(page, 'jurong'); eq(await count(page, '#people li'), 5, 'fifth person');
   });
   await t('people: empty / whitespace / separators-only submit does nothing', 'demo', async ({ page }) => {
     await page.click('#peopleForm button'); await addPeople(page, '   '); await addPeople(page, ' , ; ,');
@@ -180,16 +178,6 @@ async function main() {
     eq(await page.$eval('#cuisines [data-v="Thai"]', (e) => e.getAttribute('aria-pressed')), 'true', 'persisted');
     eq(await page.$eval('#budget', (e) => e.value), '12.5', 'budget persisted');
   });
-  await t('group size: 0, blank, huge, negative are all handled', 'demo', async ({ page }) => {
-    await addPeople(page, 'bedok, amk');
-    for (const v of ['0', '', '9999', '-3', 'abc']) {
-      await page.focus('#size'); await page.$eval('#size', (e) => { e.value = ''; }); if (v) await page.type('#size', v);
-      await page.$eval('#size', (e) => e.blur()); await sleep(50);
-      const n = +(await page.$eval('#size', (e) => e.value)); ok(n >= 1 && n <= 99, `size "${v}" -> ${n}`);
-    }
-  });
-
-  // ================= demo mode: search and results =================
   await t('search: results list, ranks 1..n, times, longest trip, flags render', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, tampines, NUS, AMK'); await setWhen(page); await go(page);
     const n = await count(page, '.card'); ok(n >= 5, 'cards ' + n);
@@ -208,52 +196,27 @@ async function main() {
     eq(await page.$eval('.app', (e) => e.dataset.view), 'setup', 'view');
     ok(/mall|location/i.test(await toastText(page)), 'toast: ' + await toastText(page));
   });
-  await t('presets re-rank instantly with zero network calls; custom sliders keep focus while dragging', 'demo', async ({ page, net }) => {
-    await addPeople(page, 'bedok, tampines, NUS, AMK'); await setWhen(page); await go(page);
-    const before = net.length; const a = await names(page);
-    await page.click('[data-preset="Worth the trip"]'); await sleep(150);
-    const b = await names(page);
-    await page.click('[data-preset="Cheap & near"]'); await sleep(150);
-    const c = await names(page);
-    ok(JSON.stringify(a) !== JSON.stringify(b) || JSON.stringify(b) !== JSON.stringify(c), 'order changes between presets');
-    await page.click('[data-preset="Custom"]'); await sleep(150);
-    await page.focus('[data-w="R"]');
-    await page.$eval('[data-w="R"]', (e) => { e.value = '1'; e.dispatchEvent(new Event('input', { bubbles: true })); });
-    await page.$eval('[data-w="F"]', (e) => { e.value = '0'; e.dispatchEvent(new Event('input', { bubbles: true })); });
-    ok(await page.evaluate(() => document.activeElement && document.activeElement.dataset.w === 'R'), 'slider kept focus');
-    eq(net.length, before, 'no network during re-rank');
-    eq((await stored(page)).settings.custom.R, 1, 'custom weights saved');
-  });
-  await t('all-zero custom weights do not break the list (no NaN, still ordered)', 'demo', async ({ page }) => {
-    await addPeople(page, 'bedok, NUS'); await setWhen(page); await go(page);
-    await page.click('[data-preset="Custom"]');
-    for (const k of ['F', 'R', 'M', 'A']) await page.$eval(`[data-w="${k}"]`, (e) => { e.value = '0'; e.dispatchEvent(new Event('input', { bubbles: true })); });
-    await sleep(150); ok((await count(page, '.card')) > 0, 'cards remain');
-    ok(!(await page.$eval('#results', (e) => /NaN|undefined/.test(e.textContent))), 'no NaN/undefined text');
-  });
   await t('budget too low: friendly empty state explaining what was hidden', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, NUS'); await page.type('#budget', '1'); await setWhen(page); await go(page);
     eq(await count(page, '.card'), 0, 'no cards');
     ok(/No places match/.test(await page.$eval('#resBody', (e) => e.textContent)) && /over budget/.test(await page.$eval('#resBody', (e) => e.textContent)), 'message: ' + await page.$eval('#resBody', (e) => e.textContent));
   });
-  await t('meetup at 04:00: closed places are hidden and counted', 'demo', async ({ page }) => {
+  await t('meetup at 04:00: closed places are hidden', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, NUS'); await setWhen(page, '2026-12-19T04:00'); await go(page);
-    const txt = await page.$eval('#resBody', (e) => e.textContent);
-    ok(/closed at that time/.test(txt), 'closed count shown: ' + txt.slice(0,300));
     ok((await count(page, '.card')) <= 3, 'only 24h places remain');
   });
   await t('dietary: halal hides non-halal sample places and carries a verify flag; vegetarian keeps only veg', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, NUS'); await page.click('#diet [data-v="Halal"]'); await setWhen(page); await go(page);
     const n = await names(page); ok(n.length > 0, 'some halal');
     ok(!n.some((x) => /Bak Kut Teh|Korean BBQ/.test(x)), 'no pork places: ' + n.join());
-    ok((await page.$eval('.card .flags', (e) => e.textContent)).includes('Verify'), 'verify flag');
+    ok((await page.$eval('.card .warn', (e) => e.textContent)).includes('Verify'), 'verify flag');
     await page.click('.back'); await page.click('#diet [data-v="Halal"]'); await page.click('#diet [data-v="Vegetarian"]'); await go(page);
     ok((await names(page)).every((x) => /Vegetarian/.test(x)), 'veg only');
   });
   await t('rainy toggle persists and does not break ranking', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, NUS'); await page.click('.switch'); await setWhen(page); await go(page);
     ok((await count(page, '.card')) > 0, 'results with rainy on');
-    ok((await page.$$eval('.flag', (f) => f.some((x) => /sheltered/i.test(x.textContent)))), 'sheltered flag appears');
+    ok((await page.$$eval('.goodline', (f) => f.some((x) => /sheltered/i.test(x.textContent)))), 'sheltered flag appears');
   });
   await t('craving that matches nothing still returns places (match just scores low)', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, NUS'); await page.type('#craving', 'qwertyzxcv blorp'); await setWhen(page); await go(page);
@@ -301,35 +264,6 @@ async function main() {
     await addPeople(page, 'bedok'); await page.type('#budget', '7'); await setWhen(page); await go(page);
     let guard = 0; while ((await count(page, '.card')) > 0 && guard++ < 30) { await tap(page, '.card [data-a="never"]'); await sleep(120); }
     ok(/No places match/.test(await page.$eval('#resBody', (e) => e.textContent)), 'empty state');
-  });
-  await t('dessert sheet lists nearby spots with Maps links and closes with Escape', 'demo', async ({ page }) => {
-    await addPeople(page, 'bedok, NUS'); await setWhen(page); await go(page);
-    await page.click('.card [data-a="dessert"]'); await page.waitForSelector('#sheetBody .rows', { timeout: 5000 });
-    ok((await count(page, '#sheetBody .rows li')) >= 1, 'rows');
-    ok((await page.$$eval('#sheetBody a', (a) => a.every((x) => x.target === '_blank' && /noopener/.test(x.rel)))), 'safe external links');
-    await page.keyboard.press('Escape'); await sleep(200); ok(!(await page.$eval('#sheet', (e) => e.open)), 'closed');
-  });
-  await t('surprise wheel: spins, lands on one of the top 5, "Show on list" scrolls to it', 'demo', async ({ page }) => {
-    await addPeople(page, 'bedok, NUS'); await setWhen(page); await go(page);
-    const top = (await names(page)).slice(0, 5).map((x) => x.replace(/^Sample · /, ''));
-    await page.click('[data-a="wheel"]'); await sleep(300); await page.click('#spin');
-    await page.waitForFunction(() => !document.querySelector('#showPick').hidden, { timeout: 9000 });
-    const pick = await $text(page, '#pick'); ok(top.includes(pick), `pick "${pick}" in top 5`);
-    await page.click('#showPick'); await sleep(500); ok(!(await page.$eval('#sheet', (e) => e.open)), 'sheet closed');
-  });
-  await t('wheel is disabled with fewer than 2 results', 'demo', async ({ page }) => {
-    await addPeople(page, 'bedok'); await setWhen(page, '2026-12-19T04:00'); await go(page);
-    const cards = await count(page, '.card');
-    if (cards < 2) ok(await page.$eval('[data-a="wheel"]', (e) => e.disabled), 'disabled');
-    else ok(true);
-  });
-  await t('map: shows a marker per person and per place, switch back to list works', 'demo', async ({ page }) => {
-    await addPeople(page, 'bedok, NUS, AMK'); await setWhen(page); await go(page);
-    await page.click('[data-tab="map"]'); await page.waitForSelector('.leaflet-container', { timeout: 8000 }); await sleep(600);
-    const markers = await count(page, '.leaflet-marker-icon'); const cards = Math.min(15, (await page.evaluate(() => 0)) || 15);
-    ok(markers >= 3 + 3, 'markers ' + markers);
-    eq(await count(page, '.pin.person'), 3, 'people pins');
-    await page.click('[data-tab="list"]'); await sleep(200); ok((await count(page, '.card')) > 0, 'list back');
   });
   await t('settings: export contains data; import garbage is refused; import valid restores', 'demo', async ({ page }) => {
     await addPeople(page, 'bedok, NUS'); await setWhen(page); await go(page);
@@ -410,7 +344,7 @@ async function main() {
   await t('how it works sheet opens, names the data sources and the weights', 'demo', async ({ page }) => {
     await page.click('#openHow'); await sleep(200);
     const txt = await $text(page, '#sheetBody');
-    ok(/Google Maps/.test(txt) && /OpenStreetMap/.test(txt) && /Fairness/.test(txt) && /Fair for everyone/.test(txt), 'content');
+    ok(/Google Maps/.test(txt) && /OpenStreetMap/.test(txt) && /Fairness/.test(txt) && /45%/.test(txt), 'content');
   });
   await t('keyboard: typing in the areas field and pressing Enter adds, Tab reaches Find', 'demo', async ({ page }) => {
     await page.focus('#areas'); await page.keyboard.type('bedok'); await page.keyboard.press('Enter'); await sleep(150);
@@ -451,6 +385,7 @@ async function main() {
     ok(net.filter((x) => x.path === '/photo').length <= 10, 'only on-screen cards fetch photos');
     ok((await count(page, '.card .thumb img')) > 0, 'thumbnail rendered');
     const meta = await $text(page, '.card .meta'); ok(/Tampines Mall #02-\d+/.test(meta), 'mall + unit in meta: ' + meta);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/results-closed.png' });
     await page.$eval('.card .info summary', (e) => e.click()); await sleep(100);
     const info = await $text(page, '.card .info');
     ok(/Lovely broth/.test(info) && /Hand-pulled/.test(info) && /Photo: Sam/.test(info), 'review, summary, credit: ' + info);

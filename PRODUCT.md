@@ -13,6 +13,7 @@ Just the owner, planning for a group, on a phone, often standing somewhere in th
 - Never hide that a value is estimated ("est.", "demo", "verify").
 - Fast: re-ranking never triggers new API calls.
 - Honest controls: nothing enabled that does nothing.
+- Calm results: each card shows name, one line of facts, longest trip, real warnings, and two actions. Everything else is under Details. No ranking knobs, map or extras.
 - Low effort: a craving and a mall alone must return results. Extra inputs refine, never gate.
 - Say where data comes from and how the order is decided (the "How this works" sheet).
 

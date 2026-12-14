@@ -52,8 +52,8 @@ test('area lookup', () => {
   assert.equal(lookupStation('Tampines MRT').name, 'Tampines');
   assert.equal(lookupStation('zzzz'), null);
 });
-test('presets sum to 1; normaliseWeights', () => {
-  for (const w of Object.values(CONFIG.presets)) assert.ok(Math.abs(w.F + w.R + w.M + w.A - 1) < 1e-9);
+test('default weights sum to 1; normaliseWeights', () => {
+  assert.ok(Math.abs(CONFIG.weights.F + CONFIG.weights.R + CONFIG.weights.M + CONFIG.weights.A - 1) < 1e-9);
   const n = normaliseWeights({ F: 1, R: 1, M: 1, A: 1 });
   assert.equal(n.F, 0.25);
 });
@@ -67,7 +67,7 @@ test('buildResults filters closed + budget, ranks fairer place first under Fair 
   const { items, dropped } = buildResults({ places, travel, people, prefs, ctx: {} });
   assert.deepEqual(items.map((i) => i.place.id).sort(), ['far-for-one', 'near-both']);
   assert.equal(dropped.closed, 1); assert.equal(dropped.budget, 1);
-  const ranked = rankItems(items, CONFIG.presets['Fair for everyone'], prefs);
+  const ranked = rankItems(items, CONFIG.weights, prefs);
   assert.equal(ranked[0].place.id, 'near-both');
   assert.equal(ranked[0].longestWho !== '', true);
 });

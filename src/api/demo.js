@@ -44,12 +44,6 @@ const PLACES = [
   S(30, 'Yishun Kopitiam Breakfast', 1.4296, 103.8352, 'hawker_centre', 3.9, 600, 5, { types: ['kopitiam'], hours: simpleHours(6, 15) }),
 ];
 
-const DESSERT = [
-  S(101, 'Bubble Tea Stop', 0, 0, 'cafe', 4.2, 800, 6, { types: ['bubble tea', 'dessert'], hours: simpleHours(11, 23) }),
-  S(102, 'Ice Kachang Corner', 0, 0, 'dessert_shop', 4.4, 1400, 5, { types: ['dessert'], hours: simpleHours(11, 23) }),
-  S(103, 'Gelato & Waffles', 0, 0, 'cafe', 4.1, 500, 9, { types: ['dessert', 'ice cream'], hours: simpleHours(12, 24) }),
-];
-
 // Sample places "inside" any mall, so mall search can be tried without a key. Fixed offsets, so results are stable.
 const MALL_SAMPLES = [
   ['Ramen Stall', 'japanese_restaurant', 4.4, 1800, 16, ['ramen']], ['Chicken Rice Counter', 'chinese_restaurant', 4.2, 2600, 6, ['chicken rice', 'food court']],
@@ -81,12 +75,6 @@ export const demo = {
   },
   async travelTimes({ origins, places }) {
     return places.map((p) => origins.map((o) => transitMin(o, p)));
-  },
-  async dessertNear({ place }) {
-    // Place a few sample dessert spots ~200-400 m around the pick.
-    const off = [[0.0020, 0.0015], [-0.0018, 0.0022], [0.0012, -0.0030]];
-    return DESSERT.map((d, i) => ({ ...d, lat: place.lat + off[i][0], lng: place.lng + off[i][1] }))
-      .sort((a, b) => b.rating - a.rating);
   },
   note: 'Demo mode: sample places and estimated travel times. Add a proxy URL for real Google data.',
 };

@@ -44,7 +44,7 @@ test('no start points: fairness is null and the other scores still rank', () => 
   const { items } = buildResults({ places, travel: new Map(), people: [], prefs: prefs(), ctx: {} });
   assert.equal(items.length, 2);
   assert.equal(items[0].sub.F, null);
-  const w = CONFIG.presets['Fair for everyone'];
+  const w = CONFIG.weights;
   const ranked = rankItems(items, w, prefs());
   assert.equal(ranked[0].place.id, 'a');
   assert.ok(ranked[0].score > 0 && ranked[0].score <= 1.0001, `score ${ranked[0].score}`);
