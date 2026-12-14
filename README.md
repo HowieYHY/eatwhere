@@ -64,3 +64,7 @@ src/lib       scoring, opening hours, area resolver, storage
 src/api       demo provider, Google provider, search orchestration
 worker/       Cloudflare Worker proxy
 ```
+
+## Install as an app
+
+The site is a PWA (`public/manifest.webmanifest`, `public/sw.js`, icons from `scripts/make-icons.mjs`). On Android Chrome open the live URL, then menu → **Install app**. The service worker caches only the app's own files; Google and proxy calls always go to the network. Bump `CACHE` in `public/sw.js` only if the cache logic itself changes.

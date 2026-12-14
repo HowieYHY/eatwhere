@@ -476,3 +476,8 @@ function openSaved() {
 // ---------- boot ----------
 renderPeople();
 document.querySelector('.app').dataset.view = 'setup';
+
+// Installable app: the service worker caches the shell. Production only, so dev hot-reload is unaffected.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch(() => {}));
+}
